@@ -18,7 +18,8 @@ Python, stdlib-only core + plain JS front end (no build step), SQLite. Read `doc
 ## Security (keep intact)
 - Localhost only; per-run token; Host check; paths confined to the study folder; delete = one regular file to the trash.
 - In Docker the app listens on the container network (`STUDYHALL_BIND`); compose publishes on 127.0.0.1 only.
-- CSP stays strict; the only additions so far are `media-src 'self' blob:` (audio) and `blob:` for previews.
+- CSP stays strict; the only additions so far are `media-src 'self' blob:` (audio), `blob:` for previews, and `frame-ancestors 'self'`
+  (not `'none'`: WebKit applies it to the `blob:` preview frame).
 - Model and voice endpoints are allowed per page (`Handler.LLM_ALLOW` + its unit test). Update both when a page needs a new path.
 - Nothing is sent to a model without a confirm that names the model and says whether the text stays on this computer
   (`modelLine` / `confirmSend` in core.js; plan confirms on the AI page and the Study quick menu).

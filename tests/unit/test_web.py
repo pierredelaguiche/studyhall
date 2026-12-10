@@ -128,6 +128,7 @@ def test_front_end_modules_are_served_under_the_same_strict_csp(web):
     for bad in ("/static/vendor/../core.js", "/static/ui/a/b/c.js", "/static/vendor/LICENSE-preact.txt", "/static/ui/../../server.py"):
         assert req(web, bad, token=False)[0] in (403, 404), bad
     assert "script-src 'self';" in server.CSP and "unsafe" not in server.CSP
+    assert server.CSP.endswith("frame-ancestors 'self'") and "frame-src blob:;" in server.CSP
 
 
 def test_tree_shows_new_files_at_future_folders(web):

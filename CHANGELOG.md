@@ -52,6 +52,8 @@
   *About* on a section shows what Moodle says about it, as plain text. Section text is stored from the next *Check Moodle* (migration 0007).
 - **`studyhall check`** tests that the app can read and write its data and study folders (naming the macOS *Files and Folders* setting when it is
   refused) and reach Moodle, or `--url`, over HTTPS; it exits 1 on a failure. The release builds run it as a smoke test.
+- **PDF previews show in the Mac app.** Its window (WebKit) applied the page's `frame-ancestors 'none'` to the preview frame and showed
+  nothing; the page now allows frames from itself only (`frame-ancestors 'self'`).
 - Rebuild Docker to get these (`docker compose up -d --build`).
 - Zip paths use `/` on Windows too (they came back with `\` and did not match the file list).
 

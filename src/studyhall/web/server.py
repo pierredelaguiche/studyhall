@@ -25,7 +25,7 @@ from .app import App  # noqa: F401  (the backend; re-exported for callers and te
 STATIC = Path(__file__).parent / "static"
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; "
-       "frame-src blob:; object-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "frame-src blob:; object-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 
 
 class Server(ThreadingHTTPServer):
