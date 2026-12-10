@@ -293,6 +293,21 @@ def cmd_status(args):
     print(f"certificates: {certificates()}")
 
 
+def cmd_check(args):
+    from .host import access
+    from .moodle import site
+    s = config.load(args.home)
+    rows = [("data folder", s.home, access.folder(s.home))]
+    rows.append(("study folder", s.dest_root, access.folder(s.dest_root) if s.dest_root else (False, "not set")))
+    url = args.url or s.site_url
+    rows.append(("network", url, site.reach(url, timeout=args.timeout) if url else (False, "no Moodle address set (use --url)")))
+    for name, where, (ok, detail) in rows:
+        print(f"{name}: {'ok' if ok else 'FAILED'}, {detail}" + (f"   {where}" if where else ""))
+    print(f"certificates: {certificates()}")
+    if not all(ok for _, _, (ok, _) in rows):
+        sys.exit(1)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="studyhall", description="Local Moodle companion: files, deadlines, announcements, notes.")
     ap.add_argument("--home", help="data directory (default: STUDYHALL_HOME or the OS default)")
@@ -347,6 +362,9 @@ def main(argv=None):
     p.add_argument("--open", choices=["tab", "window", "none"], help="how to open the page this time (default: the open_on_launch setting, 'tab')")
     add("probe", cmd_probe, "read-only check of what your Moodle token can do (writes probe_report.json)")
     add("status", cmd_status, "show data directory, schema version, last sync")
+    p = add("check", cmd_check, "check that the app can read and write its folders and reach Moodle over HTTPS")
+    p.add_argument("--url", help="address to reach instead of the Moodle site")
+    p.add_argument("--timeout", type=float, default=10)
 
     args = ap.parse_args(argv)
     try:

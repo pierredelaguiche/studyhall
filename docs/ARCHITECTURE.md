@@ -47,7 +47,7 @@ the study folder or switching OS does not break records; foreign keys are on.
 | Table | Holds |
 |---|---|
 | `settings` | JSON key/value (site release, ICS key, voice speed factors, …) |
-| `courses`, `sections`, `activities` | what Moodle says exists; `courses.tracked` = matched to a local folder |
+| `courses`, `sections`, `activities` | what Moodle says exists; `courses.tracked` = matched to a local folder; `sections.summary` is plain text |
 | `files` | every Moodle file and what happened to it (`pending/downloaded/ignored`, `adopted`, `rel_path`, version signature) |
 | `deadlines` | stable id `course:cmid:kind`; your `hidden/done/note` survive syncs; `seq` bumps on a moved date; `status` open, submitted, graded or unavailable |
 | `announcements` | news-forum posts (HTML stored, shown as text), `read` flag |
@@ -175,9 +175,22 @@ Every long action is a `Job` (`web/jobs.py`) submitted through `App.start`; the 
   plan; the page renders its header tools (`OrganizeTools`) and pane (`OrganizePane`) in the same grid as Download, where a second splitter in column 4
   shares the saved `fsplit` ratio. Expand and Collapse are stateless (`stepLevels` in `ui/files/trees.js` reads the open folders from the DOM), and
   `fitLevels` picks the plan pane's first depth from the row height and pane height. The Download trees render a folder's children only while
-  it is open; the first view opens years and courses (`defaultOpen`), arrows from files in closed groups start at the nearest open group
-  (`leftModel().up`), and job progress reloads at most every 3 s. Open sets persist in `localStorage` (`oL`, `oR`). Focus scopes the Moodle list,
-  the header counts and buttons (`inFocus`) and Organize (plan the focused folder; *Plan all modules* is hidden). A plan row edited
+  it is open; the first view opens years and courses in progress (`defaultOpen`), arrows from files in closed groups start at the nearest open group
+  (`leftModel().up`), and job progress reloads at most every 3 s. Selecting files calls `reveal`: it opens
+  the ancestors of each destination folder, busiest first, while the added rows (children of the folders opened) stay under two pane heights;
+  the first destination is always opened. Collapse (`stepLevels`, -1) replaces the open set with the top level, so years (or courses) stay open
+  and nothing deeper. `build_tree` does not walk a folder that contains `.git` (`project: true`, setting `files.tree_skip_projects`) and lists
+  at most `files.tree_max_files` own files per folder, counting the rest in `more`; Moodle-recorded files are always listed.
+  Open sets persist in `localStorage` (`oL1`, `oR1`); the first view opens only
+  courses in progress (`active` from `domain/years.in_progress`: started or starting within 30 days, not ended) and their years, or all when none is. Focus scopes the Moodle list,
+  the header counts and buttons (`inFocus`) and Organize (plan the focused folder; *Plan all modules* is hidden). Unless `files.show_deleted`
+  (sent as `show_deleted` with the file list) or *Show* in the hint line, the Download right tree skips `missing` files (`ghostly`, counted by
+  `ghosts`), and right-pane selection ignores them; Organize always shows them. Moodle links: `sync` stores each section's `summary` as plain
+  text (`domain.text.html_to_text`, script and style dropped, at most 4,000 characters); `Layout.allocation` adds `url` to courses
+  (`course/view.php?id=`) and files (`mod/<modname>/view.php?id=<cmid>`, modname `[a-z][a-z0-9_]*` only) and `sections` keyed `course:section_no`
+  (`#section-<n>` and `summary`), all empty unless `site_url` is http(s). The left tree shows them as `<a target="_blank" rel="noopener
+  noreferrer">` (a new tab, or the system browser from the desktop shell's new-window hook; no CSP change) and the summary as a text node
+  under an *About* toggle (`aria-expanded`), which asks the arrows to redraw. A plan row edited
   by the menu, the pencil or a drop gets `kind: edit`; `apply` accepts a source the plan did not list when it is a real file inside the module. It builds one after-tree per module from the
   `/api/tree` snapshot (`afterTree`: folder renames by original path, ticked rows to their target, emptied folders dropped) and `OrgArrows` draws
   from each moved row's `data-now` in the folder tree (or its nearest open ancestor) to its row in the plan tree; a `MutationObserver` on the folder tree
@@ -466,6 +479,8 @@ builds only the app with Tauri and makes the `.dmg` with `dmgbuild` (`desktop/dm
 and 2x): it writes Finder's window settings directly, where Tauri's AppleScript step lost the background on current macOS.
 Packaged builds start from `packaging/launcher.py`, which calls `truststore.inject_into_ssl()`: a frozen Python's OpenSSL otherwise looks for
 certificates at the build machine's path (`OPENSSLDIR`), so HTTPS fails on other computers. `status` prints which store is used.
+`check` tests access: `host/access.folder` lists the folder and writes and removes a temporary file; `moodle/site.reach` makes one HTTPS
+request, where any HTTP answer counts as reached and a certificate failure is named. `release.yml` runs it in every build.
 The shell sets `STUDYHALL_DESKTOP=1` on the server, which `/api/setup` reports as `desktop`: the wizard then hides the paste steps (they stay
 under a disclosure). A `launch.php` address with the fragment `#in-browser` (*Use my browser instead*) is not treated as sign-in, so it opens in
 the system browser, where password-manager extensions work; the user pastes the `moodlemobile://` address back as in a browser. A refused token (`MoodleError.code` `invalidtoken` or `accessexception`) sets `App.signed_out`, shown in badges and

@@ -1,19 +1,24 @@
-import { html, Icon, memo, useMemo } from '../lib.js';
-import { NOTE, tally, plural, colourOf, there, match, waiting, firstDest } from './model.js';
+import { html, Icon, memo, useMemo, useState } from '../lib.js';
+import { NOTE, tally, plural, colourOf, there, match, waiting, firstDest, ghostly } from './model.js';
 
 const SelBox = () => html`<span class="selbox" aria-hidden="true"></span>`;
 const Chev = ({ on }) => html`<span class="chev" data-nosel="" onClick=${on}><${Icon} name="chev" /></span>`;
 
+const MoodleLink = ({ url, what }) => (url ? html`<span class="acts inl"><a class="mlink" href=${url} target="_blank" rel="noopener noreferrer" title=${'Open ' + what + ' on Moodle in your browser'} onClick=${(e) => e.stopPropagation()}>Moodle</a></span>` : null);
+
 const groupIds = (g) => (g.ids || (g.ids = [g.id, ...g.kids.filter((k) => !k.file).flatMap(groupIds)]));
 const openSig = (ids, open) => ids.map((i) => (open.has(i) ? 1 : 0)).join('');
 const LeftGroup = memo(function LeftGroup({ g, p, open }) {
-  const on = open.has(g.id) || !!p.q, t = tally(g.files);
+  const on = open.has(g.id) || !!p.q, t = tally(g.files), [about, setAbout] = useState(false), aid = 'about-' + g.id.replace(/\W/g, '-');
   const todo = [['new', 'new'], ['update', 'updated'], ['missing', 'deleted here']].filter(([k]) => t[k]).map(([k, w]) => t[k] + ' ' + w).join(' · ');
   return html`<li class=${'dir' + (on ? ' open' : '')} role="treeitem" aria-expanded=${String(on)} data-gscope="" data-open=${g.id} data-pane="l">
     <div class="frow dir lg" draggable="true" data-group="" data-sel=${g.id} data-gid=${g.id}>
       <${SelBox} /><${Chev} on=${p.toggle} /><span class="fic"><${Icon} name="folder" /></span><span class="name">${g.title}</span>${g.sub ? html`<span class="faint sm">${g.sub}</span>` : null}
+      ${g.about ? html`<button class="about" data-nosel="" aria-expanded=${String(about)} aria-controls=${aid} title="What Moodle says about this section" onClick=${(e) => { e.stopPropagation(); setAbout(!about); p.relayout(); }}>About</button>` : null}
+      <${MoodleLink} url=${g.url} what=${g.id.startsWith('c:') ? 'this course' : 'this section'} />
       <span class="fmeta">${todo || g.files.length + ' ✓'}</span>
     </div>
+    ${g.about && about ? html`<div class="secsum" id=${aid} data-nosel="">${g.about}</div>` : null}
     <ul role="group">${!on ? null : g.kids.map((k) => (k.file ? html`<${LeftFile} key=${k.file.key} k=${k} p=${p} />` : html`<${LeftGroup} key=${k.id} g=${k} p=${p} open=${open} sig=${openSig(groupIds(k), open)} />`))}</ul>
   </li>`;
 }, (a, b) => a.g === b.g && a.p === b.p && a.sig === b.sig);
@@ -27,13 +32,13 @@ const LeftFile = memo(function LeftFile({ k, p }) {
       ${NOTE[f.status] ? html`<span class=${'stt s-' + f.status} title=${f.unpacked ? 'Unpacked in ' + f.unpacked : undefined}>${NOTE[f.status]}</span>` : null}
       ${isNew ? html`<span class="to">${'→ ' + to}</span>` : null}
       <span class="fmeta">${f.size && !there(f) ? fmtSize(f.size) : ''}</span>
-      <span class="acts"><button title="Look inside without saving it (p)" onClick=${(e) => { e.stopPropagation(); p.preview(f); }}>Preview</button></span>
+      <span class="acts"><button title="Look inside without saving it (p)" onClick=${(e) => { e.stopPropagation(); p.preview(f); }}>Preview</button>${f.url ? html`<a class="mlink" href=${f.url} target="_blank" rel="noopener noreferrer" title="Open this activity on Moodle in your browser" onClick=${(e) => e.stopPropagation()}>Moodle</a>` : null}</span>
     </div>
   </li>`;
 }, (a, b) => a.k === b.k && a.p === b.p);
 
-export const LeftTree = memo(function LeftTree({ model, open, q, show, dest, toggle, preview, showAll, treeRef }) {
-  const p = useMemo(() => ({ q, dest, toggle, preview }), [q, dest, toggle, preview]);
+export const LeftTree = memo(function LeftTree({ model, open, q, show, dest, toggle, preview, showAll, relayout, treeRef }) {
+  const p = useMemo(() => ({ q, dest, toggle, preview, relayout }), [q, dest, toggle, preview, relayout]);
   return html`<ul class="tree" role="tree" aria-multiselectable="true" aria-label="Moodle files" ref=${treeRef}>
     ${model.top.map((g) => html`<${LeftGroup} key=${g.id} g=${g} p=${p} open=${open} sig=${openSig(groupIds(g), open)} />`)}
     ${model.top.length ? null : html`<li class="empty"><b>${q ? 'Nothing matches' : 'Nothing here'}</b>${show !== 'all' && !q ? [html`<span>No Moodle file is in this state. </span>`, html`<button onClick=${showAll}>Show all Moodle files</button>`] : null}</li>`}
@@ -64,8 +69,8 @@ const RightDir = memo(function RightDir({ n, p, isRoot, open, hl }) {
   if (!match(n, p.q)) return null;
   const locked = p.lock.has(n.rel), w = waiting(n), inc = n.kids.filter((k) => k.type === 'file' && k.status === 'new').length;
   const on = isRoot || n.rel === p.focusRel || open.has(n.rel) || !!p.q, lit = hl.has(n.rel);
-  const shown = (k) => k.type === 'dir' || (k.status !== 'new' && k.status !== 'ignored');
-  const kids = !on ? [] : n.kids.map((k) => (k.type === 'file' ? (k.status === 'new' || k.status === 'ignored' || !match(k, p.q) ? null : html`<${RightFile} key=${'f' + k.rel} n=${k} />`) : html`<${RightDir} key=${'d' + k.rel} n=${k} p=${p} open=${open} hl=${hl} sig=${dirSig(k, open, hl)} />`)).filter(Boolean);
+  const shown = (k) => !(p.hide && ghostly(k)) && (k.type === 'dir' || (k.status !== 'new' && k.status !== 'ignored'));
+  const kids = !on ? [] : n.kids.map((k) => (p.hide && ghostly(k) ? null : k.type === 'file' ? (k.status === 'new' || k.status === 'ignored' || !match(k, p.q) ? null : html`<${RightFile} key=${'f' + k.rel} n=${k} />`) : html`<${RightDir} key=${'d' + k.rel} n=${k} p=${p} open=${open} hl=${hl} sig=${dirSig(k, open, hl)} />`)).filter(Boolean);
   return html`<li class=${'dir' + (on ? ' open' : '') + (isRoot ? ' root' : '') + (n.virtual ? ' virtual' : '')} role="treeitem" aria-expanded=${String(on)} data-open=${n.rel} data-pane="r" data-dir=${n.rel}>
     <div class=${'frow dir' + (isRoot ? ' rootrow' : '') + (lit ? ' hl' : '')} draggable=${isRoot || locked ? undefined : 'true'} data-sel=${isRoot ? undefined : 'p:' + n.rel} data-dir=${n.rel} data-parent=${isRoot ? undefined : App.Files.parent(n.rel)} title=${n.rel || 'Your study folder'}>
       ${isRoot ? null : html`<${SelBox} />`}${isRoot ? html`<span class="chev ph"></span>` : html`<${Chev} on=${p.toggle} />`}<span class="fic"><${Icon} name="folder" /></span><span class="name">${isRoot ? 'Study folder' : n.name}</span>
@@ -74,14 +79,14 @@ const RightDir = memo(function RightDir({ n, p, isRoot, open, hl }) {
       ${isRoot || n.rel === p.focusRel ? null : html`<span class="acts inl focusbtn"><button data-nosel="" title="Show only this folder on this side" onClick=${(e) => { e.stopPropagation(); p.focus(n.rel); }}>Focus</button></span>`}
       <${Inc} n=${n} count=${inc} kind=${w === inc || isRoot ? 'direct solo' : 'direct'} colour=${n.rel} p=${p} />
       ${isRoot || w === inc ? null : html`<${Inc} n=${n} count=${w} kind="total" colour=${firstDest(n, p.dest) || n.rel} p=${p} />`}
-      <span class="fmeta">${(on ? kids.length : n.kids.some(shown)) || isRoot || n.virtual ? '' : 'empty'}</span>
+      <span class="fmeta" title=${n.project ? 'Not listed: it has a .git folder (Settings › Files page)' : undefined}>${n.project ? 'code project' : (on ? kids.length : n.kids.some(shown)) || isRoot || n.virtual ? '' : 'empty'}</span>
     </div>
-    <ul role="group">${kids}</ul>
+    <ul role="group">${kids}${on && n.more ? html`<li class="more faint sm" role="treeitem">${plural(n.more, 'more file') + ' not listed'}</li>` : null}</ul>
   </li>`;
 }, (a, b) => a.n === b.n && a.p === b.p && a.isRoot === b.isRoot && a.sig === b.sig);
 
-export const RightTree = memo(function RightTree({ top, open, q, hl, lock, dest, focusRel, toggle, incoming, focus, treeRef }) {
-  const p = useMemo(() => ({ q, lock, dest, focusRel, toggle, incoming, focus }), [q, lock, dest, focusRel, toggle, incoming, focus]);
+export const RightTree = memo(function RightTree({ top, open, q, hl, lock, dest, focusRel, hide, toggle, incoming, focus, treeRef }) {
+  const p = useMemo(() => ({ q, lock, dest, focusRel, hide, toggle, incoming, focus }), [q, lock, dest, focusRel, hide, toggle, incoming, focus]);
   return html`<ul class="tree" role="tree" aria-multiselectable="true" aria-label=${focusRel ? 'Folder ' + focusRel : 'Your study folder'} ref=${treeRef}>
     ${top ? html`<${RightDir} n=${top} p=${p} isRoot=${top.rel === ''} open=${open} hl=${hl} sig=${dirSig(top, open, hl)} />` : null}
   </ul>`;
@@ -93,8 +98,7 @@ const dirsIn = (body) => $$('li.dir:not(.root)', body).filter((li) => li.dataset
 export function stepLevels(body, dir) {
   const ds = body ? dirsIn(body) : [];
   if (dir > 0) { const shut = ds.filter((d) => !d.on); if (!shut.length) return null; const at = Math.min(...shut.map((d) => d.lv)); return { open: ds.filter((d) => d.lv <= at).map((d) => d.id), shut: [] }; }
-  const open = ds.filter((d) => d.on); if (!open.length) return null; const at = Math.max(...open.map((d) => d.lv));
-  return { open: [], shut: ds.filter((d) => d.lv >= at).map((d) => d.id) };
+  return { only: ds.filter((d) => d.lv === 0).map((d) => d.id) };
 }
 
 export function fitLevels(body) {

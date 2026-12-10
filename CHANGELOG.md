@@ -38,6 +38,20 @@
   Python package, Python itself and each Rust crate, with licence texts), made by `packaging/notices.py`.
 - **The Windows and Linux ready-to-run folders read PDFs** (notes from slides), like the Mac app. `studyhall status` shows a `pdf:` line
   saying whether PDF reading works.
+- **Selecting a Moodle file opens the way to its folder,** downloaded ones too, within about two screens of rows: selecting a whole module
+  opens the busiest destinations first, and the rest of the arrows point at the nearest open folder.
+- **Collapse goes back to years and courses in one click** (it never closes more than that); *Expand* still opens one level at a time.
+- **Big folders stay small in Files.** A folder with a `.git` folder inside (a code project) is one closed *code project* entry, and past 300
+  of your own files in one folder the rest are counted (*N more files not listed*). Moodle files are always listed. New settings
+  `files.tree_skip_projects` (on) and `files.tree_max_files` (300).
+- **Files opens on the courses in progress.** The first view opens only courses that have started (or start within 30 days) and have not
+  ended, with their year, on both sides; past years stay closed. Your open folders are reset once.
+- **Files you deleted are hidden in your folders.** *Deleted here* files no longer clutter the right pane; the line under the panes counts
+  them, with *Show* / *Hide*. New setting `files.show_deleted` (off).
+- **Moodle links on the Files page.** In the Moodle pane, *Moodle* (on hover) opens a course, a section or a file's activity in your browser.
+  *About* on a section shows what Moodle says about it, as plain text. Section text is stored from the next *Check Moodle* (migration 0007).
+- **`studyhall check`** tests that the app can read and write its data and study folders (naming the macOS *Files and Folders* setting when it is
+  refused) and reach Moodle, or `--url`, over HTTPS; it exits 1 on a failure. The release builds run it as a smoke test.
 - Rebuild Docker to get these (`docker compose up -d --build`).
 - Zip paths use `/` on Windows too (they came back with `\` and did not match the file list).
 

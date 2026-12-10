@@ -20,6 +20,7 @@ def seed(tmp, now=None):
         for i in range(n):
             kind = "Workshop" if i % 2 else "Lecture"
             m.add_file(7, sec, sec * 100 + i, f"{kind} {sec}.{i}.pdf", PDF + bytes([sec, i]), activity=f"{kind} {sec}.{i}")
+    m.set_summary(7, 2, "<p>Read <b>chapter 3</b> before the workshop.</p><script>alert(1)</script><p>Bring a laptop &amp; charger.</p>")
     m.assignments[7] = [{"id": 11, "cmid": 301, "course": 7, "name": "Coursework 1", "duedate": now + 2 * DAY + 3600, "cutoffdate": now + 5 * DAY},
                         {"id": 12, "cmid": 302, "course": 7, "name": "Lab report", "duedate": now - 1 * DAY},
                         {"id": 13, "cmid": 303, "course": 7, "name": "Project plan", "duedate": now + 12 * DAY}]

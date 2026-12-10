@@ -1,5 +1,5 @@
 import { html, Icon, useStore, useEvent, useState, useEffect, useLayoutEffect, useRef, useMemo, useReducer } from '../lib.js';
-import { SHOW, tally, plural, under, ancestors, there, destColours, defaultOpen, leftModel, inFocus, rightTop, rightNodes } from './model.js';
+import { SHOW, tally, plural, under, ancestors, there, destColours, defaultOpen, leftModel, inFocus, rightTop, rightNodes, ghosts, ghostly } from './model.js';
 import { LeftTree, RightTree, stepLevels } from './trees.js';
 import { Arrows } from './arrows.js';
 import { makeActions } from './actions.js';
@@ -54,25 +54,29 @@ export function FilesPage() {
     setViewS(v); sput('fview', v); arrowsApi.hover(null);
   }
   const [focusRel, setFocusS] = useState(() => sget('ffocus') || '');
+  const [showP, setShowP] = useState(null);
   const [lq, setLq] = useState(''), [rq, setRq] = useState('');
-  const first = () => { const d = Store.get('files'); return d && d.A ? [loadSet('oL') || defaultOpen(d.A, d.T)[0], loadSet('oR') || defaultOpen(d.A, d.T)[1]] : [null, null]; };
+  const first = () => { const d = Store.get('files'); return d && d.A ? [loadSet('oL1') || defaultOpen(d.A, d.T)[0], loadSet('oR1') || defaultOpen(d.A, d.T)[1]] : [null, null]; };
   const [openL, setOpenL] = useState(() => first()[0]), [openR, setOpenR] = useState(() => first()[1]);
   const [picked, setPicked] = useState(() => new Set()), [rsel, setRsel] = useState([]);
   const [, bump] = useReducer((x) => x + 1, 0);
   const host = useRef(null), lbody = useRef(null), rbody = useRef(null), ltree = useRef(null), rtree = useRef(null);
   const sel = useRef({ l: null, r: null }), queue = useRef([]), arrowsApi = useRef({ hover: () => {}, queue: () => {} }).current;
   const later = (fn) => { queue.current.push(fn); bump(); };
+  const relayout = useEvent(() => arrowsApi.queue());
 
   const A = data && data.A, T = data && data.T;
-  useLayoutEffect(() => { if (A && !openL) { const [l, r] = defaultOpen(A, T); setOpenL(loadSet('oL') || l); setOpenR(loadSet('oR') || r); } }, [A]);
-  useEffect(() => { if (openL) lput('oL', JSON.stringify([...openL])); }, [openL]);
-  useEffect(() => { if (openR) lput('oR', JSON.stringify([...openR])); }, [openR]);
+  useLayoutEffect(() => { if (A && !openL) { const [l, r] = defaultOpen(A, T); setOpenL(loadSet('oL1') || l); setOpenR(loadSet('oR1') || r); } }, [A]);
+  useEffect(() => { if (openL) lput('oL1', JSON.stringify([...openL])); }, [openL]);
+  useEffect(() => { if (openR) lput('oR1', JSON.stringify([...openR])); }, [openR]);
 
   const dest = useMemo(() => (A ? destColours(A) : new Map()), [A]);
   const lock = useMemo(() => new Set(A ? A.courses.map((c) => c.folder).filter(Boolean) : []), [A]);
   const lm = useMemo(() => (A ? leftModel(A, { focusRel, show, q: lq }) : null), [A, focusRel, show, lq]);
   const top = useMemo(() => (T ? rightTop(T, focusRel) : null), [T, focusRel]);
   const nodesR = useMemo(() => (top ? rightNodes(top) : new Map()), [top]);
+  const hide = !organizing && !(showP ?? (A && A.show_deleted));
+  const gone = useMemo(() => (top ? ghosts(top) : 0), [top]);
   useEffect(() => { if (T && focusRel && !top) setFocus(''); }, [T, top]);
   useEffect(() => { const id = sget('forg'); if (!A || !id) return; try { sessionStorage.removeItem('forg'); } catch (e) {} const c = A.courses.find((x) => String(x.id) === id && x.folder); if (c) setFocus(c.folder); }, [A]);
   const hlKey = [...new Set([...picked].map((k) => lm && lm.nodes.get(k)).filter((f) => f && !f.group && f.status === 'new').map((f) => f.folder))].sort().join('\n');
@@ -80,10 +84,23 @@ export function FilesPage() {
 
   const onReveal = useEvent((rels) => { const ids = new Set(rels.flatMap(ancestors)); if (ids.size) setOpenR((s) => with_(s, ids, true)); });
   const o = useOrganize({ T, reveal: onReveal, reload: load, active: organizing });
-  const cur = useRef({}); cur.current = { A, T, lm, nodesR, lock, sel: sel.current, later, openTo, setOpenL, setOpenR, picked, setPicked, focusRel, planSel: organizing ? (rels) => o.make(rels) : null };
+  const cur = useRef({}); cur.current = { A, T, lm, nodesR, hide, lock, sel: sel.current, later, openTo, reveal, setOpenL, setOpenR, picked, setPicked, focusRel, planSel: organizing ? (rels) => o.make(rels) : null };
   const act = useMemo(() => makeActions(cur), []);
 
   function openTo(rel, pane = 'r') { const ids = ancestors(rel); if (!ids.length) return; (pane === 'r' ? setOpenR : setOpenL)((s) => (ids.every((i) => s.has(i)) ? s : with_(s, ids, true))); }
+  function reveal(folders) {
+    const nodes = cur.current.nodesR, room = Math.max(20, Math.round((2 * (rbody.current ? rbody.current.clientHeight : 600)) / 30)), n = new Map();
+    folders.forEach((f) => n.set(f, (n.get(f) || 0) + 1));
+    setOpenR((s) => {
+      const next = new Set(s); let added = 0;
+      for (const f of [...n.keys()].sort((a, b) => n.get(b) - n.get(a))) {
+        const need = ancestors(f).filter((r) => !next.has(r)), cost = need.reduce((t, r) => t + ((nodes.get('p:' + r) || {}).kids || []).length, 0);
+        if (!need.length || (added && added + cost > room)) continue;
+        need.forEach((r) => next.add(r)); added += cost;
+      }
+      return added ? next : s;
+    });
+  }
   function toggle(e) {
     e.stopPropagation(); const li = e.currentTarget.closest('li'), pane = li.dataset.pane, id = li.dataset.open, set = pane === 'l' ? openL : openR, on = !set.has(id);
     const ids = [id, ...(e.altKey || !on ? $$('li.dir', li).map((x) => x.dataset.open) : [])];
@@ -91,7 +108,7 @@ export function FilesPage() {
   }
   function setShow(k) { setShowS(k); sput('fshow', k); }
   function setFocus(rel) { setFocusS(rel || ''); sput('ffocus', rel || ''); if (sel.current.r) sel.current.r.clear(); }
-  const apply = (side, ch) => { if (ch) (side === 'l' ? setOpenL : setOpenR)((s) => with_(with_(s, ch.open, true), ch.shut, false)); };
+  const apply = (side, ch) => { if (ch) (side === 'l' ? setOpenL : setOpenR)((s) => (ch.only ? new Set(ch.only) : with_(with_(s, ch.open, true), ch.shut, false))); };
   function stepTree(side, dir) { apply(side, stepLevels(side === 'l' ? lbody.current : rbody.current, dir)); }
   function incoming(dir, deep) {
     const ks = A.files.filter((f) => f.status === 'new' && (deep ? under(f.folder, dir) : f.folder === dir)).map((f) => f.key); if (!ks.length) return;
@@ -129,7 +146,7 @@ export function FilesPage() {
   }, [A]);
 
   const ready = !!(A && openL && openR);
-  const ver = useMemo(() => ({}), [lm, top, openL, openR, rq, hl, ready]);
+  const ver = useMemo(() => ({}), [lm, top, openL, openR, rq, hl, ready, hide]);
   const onToggle = useEvent(toggle), onIncoming = useEvent(incoming), onFocus = useEvent(setFocus), showAll = useEvent(() => setShow('all'));
   useLayoutEffect(() => {
     if (!ready || sel.current.l) return;
@@ -138,7 +155,7 @@ export function FilesPage() {
     const members = (id) => { const g = cur.current.lm && cur.current.lm.nodes.get(id); return g && g.group ? g.files.map((f) => f.key) : []; };
     S.l = Selectable(ltree.current, { ids: leftIds, members, onChange: (ids) => act.onSel('l', ids), onOpen: (id) => act.openL(id), onContext: (e, ids) => F.menu(e, act.buildL(ids)), scroller: lbody.current, bandOnRows: false, keys: F.keymap(act.buildL) });
     const rkeys = F.keymap(act.buildR); rkeys.Backspace = rkeys.Delete;
-    S.r = Selectable(rtree.current, { ids: () => [...cur.current.nodesR.keys()], onChange: (ids) => { act.onSel('r', ids); setRsel(ids.filter((i) => i.startsWith('p:')).map((i) => i.slice(2))); }, onOpen: (id) => act.openR(id), onContext: (e, ids) => F.menu(e, act.buildR(ids)), scroller: rbody.current, bandOnRows: false, keys: rkeys });
+    S.r = Selectable(rtree.current, { ids: () => [...cur.current.nodesR].filter(([, n]) => !(cur.current.hide && ghostly(n))).map(([k]) => k), onChange: (ids) => { act.onSel('r', ids); setRsel(ids.filter((i) => i.startsWith('p:')).map((i) => i.slice(2))); }, onOpen: (id) => act.openR(id), onContext: (e, ids) => F.menu(e, act.buildR(ids)), scroller: rbody.current, bandOnRows: false, keys: rkeys });
     return () => { S.l.destroy(); S.r.destroy(); S.l = S.r = null; SelBar.hide(); };
   }, [ready]);
   const synced = useRef(null);
@@ -166,6 +183,7 @@ export function FilesPage() {
   };
   const ghost = (side, d, label, title) => html`<button class="ghost" title=${title} onClick=${() => stepTree(side, d)}>${label}</button>`;
   const rtitle = focusRel ? F.base(focusRel) : 'Your folders';
+  const gnote = organizing || !gone ? null : html` · <span id="ghostn">${plural(gone, 'deleted file') + (hide ? ' hidden' : ' shown')}</span> <button class="ghost gbtn" id="ghosts" title="Moodle files that are no longer in your folders" onClick=${() => setShowP(hide)}>${hide ? 'Show' : 'Hide'}</button>`;
   return html`<div class="page fpage">
     <div class="phead fhead"><h1>Files</h1>
       <div class="seg fmode" role="group" aria-label="Files mode">${[['download', 'Download', 'Moodle beside your folders'], ['organize', 'Organize', 'Plan and apply a tidy-up of your folders']].map(([k, l, t]) =>
@@ -183,11 +201,11 @@ export function FilesPage() {
     <div class="fbody"><div class=${'org' + (organizing ? ' organizing' : '')} ref=${host} onMouseOver=${organizing ? null : onHover} onMouseLeave=${() => arrowsApi.hover(null)}>${ready ? html`
       <section class="pane left" inert=${organizing}><header><h2>${focusRel ? 'Moodle · ' + F.base(focusRel) : 'Moodle'}</h2><div class="ptools">
         <select class="show" aria-label="Show Moodle files" title="Which Moodle files to list" onChange=${(e) => setShow(e.target.value)}>${SHOW.map(([k, l]) => html`<option value=${k} selected=${show === k}>${`${l} (${count(k)})`}</option>`)}</select>
-        ${ghost('l', 1, 'Expand', 'Open one more level')}${ghost('l', -1, 'Collapse', 'Close the deepest open level')}
+        ${ghost('l', 1, 'Expand', 'Open one more level')}${ghost('l', -1, 'Collapse', 'Close everything below years and courses')}
         <${Search} value=${lq} label="Filter Moodle files" on=${setLq} />
       </div></header>
         <div class="pbody" ref=${lbody} onDragStart=${act.dragStart('l')}>
-          <${LeftTree} model=${lm} open=${openL} q=${lq} show=${show} dest=${dest} toggle=${onToggle} preview=${act.previewL} showAll=${showAll} treeRef=${ltree} />
+          <${LeftTree} model=${lm} open=${openL} q=${lq} show=${show} dest=${dest} toggle=${onToggle} preview=${act.previewL} showAll=${showAll} relayout=${relayout} treeRef=${ltree} />
         </div>
       </section>
       <${Splitter} host=${host} api=${arrowsApi} />
@@ -195,16 +213,16 @@ export function FilesPage() {
       <section class="pane right"><header><h2>${rtitle}</h2><div class="ptools">
         ${focusRel ? html`<button id="unfocus" title=${'Leave ' + focusRel + ' and show the whole study folder again'} onClick=${() => setFocus('')}>Show all folders</button>` : null}
         ${focusRel ? html`<button id="focusup" title="Focus on the folder above" onClick=${() => setFocus(F.parent(focusRel))}>${'↑ ' + (F.parent(focusRel) ? F.base(F.parent(focusRel)) : 'Study folder')}</button>` : null}
-        ${ghost('r', 1, 'Expand', 'Open one more level')}${ghost('r', -1, 'Collapse', 'Close the deepest open level')}
+        ${ghost('r', 1, 'Expand', 'Open one more level')}${ghost('r', -1, 'Collapse', 'Close everything below years and courses')}
         <${Search} value=${rq} label="Filter your folders" on=${setRq} />
       </div></header>
         <div class="pbody" ref=${rbody} onDragStart=${act.dragStart('r')} onDragOver=${act.dragOver} onDrop=${act.drop} onDragLeave=${act.dragLeave} onContextMenu=${act.blankMenu}>
-          <${RightTree} top=${top} open=${openR} q=${rq} hl=${hl} lock=${lock} dest=${dest} focusRel=${focusRel} toggle=${onToggle} incoming=${onIncoming} focus=${onFocus} treeRef=${rtree} />
+          <${RightTree} top=${top} open=${openR} q=${rq} hl=${hl} lock=${lock} dest=${dest} focusRel=${focusRel} hide=${hide} toggle=${onToggle} incoming=${onIncoming} focus=${onFocus} treeRef=${rtree} />
         </div>
       </section>
       <${OrganizePane} o=${o} host=${host} left=${rbody} focusRel=${focusRel} />
       <${Arrows} refs=${{ host, lbody, rbody }} api=${arrowsApi} A=${A} lm=${lm} dest=${dest} picked=${picked} flows=${flows} flowSig=${flowSig} mode=${mode} ver=${ver} />
-      <p class="hint">${organizing ? organizeHint(o, focusRel) : 'Arrows show where new files will be saved: dashed is suggested, solid is your choice. Right-click for more.'}</p>` : data && data.error ? html`<div class="empty"><b>Could not read your folders</b>${data.error}</div>` : null}
+      <p class="hint">${organizing ? organizeHint(o, focusRel) : 'Arrows show where new files will be saved: dashed is suggested, solid is your choice. Right-click for more.'}${gnote}</p>` : data && data.error ? html`<div class="empty"><b>Could not read your folders</b>${data.error}</div>` : null}
     </div></div>
   </div>`;
 }

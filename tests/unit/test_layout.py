@@ -223,6 +223,26 @@ def test_allocation_states(env):
 
 
 
+def test_allocation_links_to_moodle_and_gives_section_summaries_as_text(env):
+    env.mock.set_summary(7, 2, '<p>Read <b>chapter&nbsp;3</b> &amp; 4.</p><script>alert(1)</script><p>Bring a laptop.</p>')
+    env.mock.add_activity(7, 3, 999, "Odd", modname="../x")
+    run_sync(env.ctx)
+    a = env.lay.allocation()
+    base = env.mock.base
+    assert a["courses"][0]["url"] == f"{base}/course/view.php?id=7"
+    f = next(x for x in a["files"] if x["name"] == "Workshop 2.1.pdf")
+    assert f["url"] == f"{base}/mod/resource/view.php?id=201"
+    assert a["sections"]["7:2"] == {"url": f"{base}/course/view.php?id=7#section-2", "summary": "Read chapter\xa03 & 4.\n\nBring a laptop."}
+    assert a["sections"]["7:1"]["summary"] == ""
+    assert "<" not in a["sections"]["7:2"]["summary"]
+
+
+def test_allocation_without_a_usable_moodle_address_has_no_links(env):
+    env.ctx.site_url = "javascript:alert(1)"
+    a = env.lay.allocation()
+    assert a["courses"][0]["url"] == "" and a["sections"] == {} and all(f["url"] == "" for f in a["files"])
+
+
 def run_job(app, job):
     deadline = time.time() + 20
     while job.running and time.time() < deadline:

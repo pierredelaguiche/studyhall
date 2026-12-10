@@ -621,10 +621,6 @@ def test_expand_and_collapse_on_the_moodle_side(fui):
     left.get_by_role("button", name="Collapse").click()
     assert left.locator(".frow.lf:visible").count() == 0 and left.locator(".frow.lg:visible").count() == 5
     left.get_by_role("button", name="Collapse").click()
-    assert left.locator(".frow.lg:visible").count() == 1
-    left.get_by_role("button", name="Collapse").click()
-    assert left.locator(".frow.lg:visible").count() == 1
-    left.get_by_role("button", name="Expand").click()
     assert left.locator(".frow.lf:visible").count() == 0 and left.locator(".frow.lg:visible").count() == 5
     fui.page.wait_for_function("() => document.querySelectorAll('.arrows .ar').length === 7")
     left.get_by_role("button", name="Expand").click()
@@ -634,9 +630,64 @@ def test_expand_and_collapse_on_the_moodle_side(fui):
     assert left.locator(".frow.lf:visible").count() == 0 and left.locator(".frow.lg:visible").count() == 5
 
 
+def test_collapse_on_your_folders_keeps_courses_in_sight_in_one_click(fui):
+    deep = fui.folder / "Notes" / "a" / "b" / "c"
+    deep.mkdir(parents=True)
+    (deep / "deep.txt").write_text("x")
+    fui.app.refresh()
+    go_files(fui)
+    right = fui.page.locator(".pane.right")
+    assert right.locator(".frow", has_text="deep.txt").count() == 1
+    right.get_by_role("button", name="Collapse").click()
+    assert right.locator(".frow.dir:visible", has_text="Notes").count() == 1
+    assert right.locator(".frow:visible", has_text="week1.md").count() == 0
+    right.get_by_role("button", name="Collapse").click()
+    assert right.locator(".frow.dir:visible", has_text="Notes").count() == 1
+    open_row(right.locator(".frow.dir", has_text="Notes").first)
+    assert right.locator(".frow:visible", has_text="week1.md").count() == 1 and right.locator(".frow:visible", has_text="deep.txt").count() == 0
+    finish(fui)
+
+
+def test_selecting_a_downloaded_file_opens_the_way_to_its_folder(fui):
+    before = set(fui.root.rglob("*.pdf"))
+    fui.app.download([next(iter(fui.ctx.pending))])
+    for _ in range(50):
+        if not (fui.app.job and fui.app.job.running):
+            break
+        time.sleep(0.1)
+    got = next(iter(set(fui.root.rglob("*.pdf")) - before))
+    go_files(fui, show="downloaded", expand=False)
+    fui.page.locator(".pane.right").get_by_role("button", name="Collapse").click()
+    fui.page.locator(".pane.right .frow.dir", has_text=MOD).locator(".chev").click()
+    assert fui.page.locator(".pane.right .frow:visible", has_text=got.parent.name).count() == 0 or got.parent == fui.folder
+    expand_left = fui.page.locator(".pane.left header button", has_text="Expand")
+    for _ in range(3):
+        expand_left.click()
+    fui.page.locator(".pane.left .frow.lf", has_text=got.name).click()
+    fui.page.wait_for_selector(f".pane.right .frow.dir:visible >> text={got.parent.name}")
+    finish(fui)
+
+
+def test_a_code_project_is_one_entry_and_long_folders_say_how_many_are_not_listed(fui):
+    (fui.folder / "fastjson" / ".git").mkdir(parents=True)
+    (fui.folder / "fastjson" / "pom.xml").write_text("x")
+    many = fui.folder / "Data"
+    many.mkdir()
+    for i in range(303):
+        (many / f"f{i:03}.csv").write_text("x")
+    fui.app.refresh()
+    go_files(fui)
+    right = fui.page.locator(".pane.right")
+    assert "code project" in right.locator(".frow.dir", has_text="fastjson").inner_text()
+    assert right.locator(".frow", has_text="pom.xml").count() == 0
+    open_row(right.locator(".frow.dir", has_text="Data").first)
+    assert right.locator("li.more").inner_text() == "3 more files not listed"
+    finish(fui)
+
+
 def test_first_view_opens_only_the_levels_that_fit(fui):
     fui.page.set_viewport_size({"width": 1300, "height": 420})
-    fui.page.evaluate("localStorage.removeItem('oL'); localStorage.removeItem('oR')")
+    fui.page.evaluate("localStorage.removeItem('oL1'); localStorage.removeItem('oR1')")
     go_files(fui, expand=False)
     body = fui.page.locator(".pane.left .pbody")
     assert body.evaluate("(b) => b.scrollHeight <= b.clientHeight + 1")
@@ -682,6 +733,37 @@ def test_a_folder_divided_by_weeks_gets_the_arrow_to_the_week(fui):
     wait_job(fui)
     assert (fui.folder / "Lectures" / "Week 3" / "Lecture 3.0.pdf").exists()
     assert not (fui.folder / "Workshops" / "Week 3").exists()
+    finish(fui)
+
+
+def test_deleted_files_are_hidden_until_you_ask_and_the_setting_shows_them(fui):
+    before = set(fui.root.rglob("*.pdf"))
+    fui.app.download([next(iter(fui.ctx.pending))])
+    for _ in range(50):
+        if not (fui.app.job and fui.app.job.running):
+            break
+        time.sleep(0.1)
+    page = fui.page
+    gone = next(iter(set(fui.root.rglob("*.pdf")) - before))
+    name = gone.name
+    gone.unlink()
+    fui.app.refresh()
+    go_files(fui)
+    right = page.locator(".pane.right .frow.rf.st-missing", has_text=name)
+    assert right.count() == 0
+    note = page.locator("#ghostn").inner_text()
+    assert "1 deleted file" in note and "hidden" in note
+    page.locator("#ghosts").click()
+    expand_all(fui)
+    assert right.count() == 1
+    page.locator("#ghosts").click()
+    assert right.count() == 0
+    fui.app.x.settings.files["show_deleted"] = True
+    fui.app.refresh()
+    page.reload()
+    go_files(fui)
+    assert right.count() == 1 and "shown" in page.locator("#ghostn").inner_text()
+    fui.app.x.settings.files["show_deleted"] = False
     finish(fui)
 
 
@@ -992,4 +1074,34 @@ def test_moodle_pane_groups_by_section_name_or_by_week(fui):
     assert "Lecture material" in group(fui, "Week 1")[0].inner_text()
     head, li = group(fui, "Week 1")
     assert li.get_attribute("data-open") == "w:7:1" and "open" in li.get_attribute("class")
+    finish(fui)
+
+
+def test_moodle_pane_links_to_moodle_and_shows_the_section_text(fui):
+    go_files(fui, show="all")
+    base = fui.mock.base
+    course, _ = group(fui, MOD)
+    assert course.locator("a.mlink").first.get_attribute("href") == f"{base}/course/view.php?id=7"
+    head, li = group(fui, "Week 2")
+    link = head.locator("a.mlink")
+    assert link.get_attribute("href") == f"{base}/course/view.php?id=7#section-2"
+    assert link.get_attribute("target") == "_blank" and "noopener" in link.get_attribute("rel")
+    assert group(fui, "Week 1")[0].locator("button.about").count() == 0
+    about = head.locator("button.about")
+    assert about.get_attribute("aria-expanded") == "false" and li.locator(".secsum").count() == 0
+    about.click()
+    box = li.locator(".secsum")
+    assert about.get_attribute("aria-expanded") == "true"
+    assert box.inner_text() == "Read chapter 3 before the workshop.\n\nBring a laptop & charger."
+    assert box.evaluate("e => e.children.length") == 0
+    assert selected(fui) == 0
+    f = row(fui, "Lecture 2.0.pdf", ".pane.left")
+    fui.page.wait_for_timeout(150)
+    mid = f.evaluate("r => { const b = r.getBoundingClientRect(), h = document.querySelector('.org').getBoundingClientRect(); return b.top + b.height / 2 - h.top; }")
+    tails = fui.page.eval_on_selector_all("svg.arrows .tail", "cs => cs.map((c) => +c.getAttribute('cy'))")
+    assert any(abs(t - mid) < 2 for t in tails)
+    f.hover()
+    assert f.locator("a.mlink").get_attribute("href") == f"{base}/mod/resource/view.php?id=200"
+    about.click()
+    assert li.locator(".secsum").count() == 0
     finish(fui)

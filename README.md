@@ -95,7 +95,7 @@ override with `STUDYHALL_HOME` or `--home`. Keep it out of git and treat it like
 | Page | |
 |---|---|
 | Dashboard | counts, the next 7 days, deadlines, term progress, announcements |
-| Files | Moodle beside your folders (grouped by Moodle section, or by week), an arrow from each new file to the folder it will go to; only files you tick are downloaded. *Organize* plans a tidy-up of the folders you select or of every module, with one Undo |
+| Files | Moodle beside your folders (grouped by Moodle section, or by week), an arrow from each new file to the folder it will go to; only files you tick are downloaded. Each course, section and file links to its Moodle page, and a section's text opens in place. *Organize* plans a tidy-up of the folders you select or of every module, with one Undo |
 | AI | make notes (per week or whole term; slides without text can be read from a page image by a vision model), study guides and audio guides; chat with the course; library; prompts |
 | Study | notes, PDFs and text in up to four tiles; Markdown with maths; an assistant that reads only what its context list shows |
 | Chat | Claude Code in a folder you pick, or a plain model chat over files you add |
@@ -110,7 +110,7 @@ The full guide, including the models table, is in [docs/GUIDE.md](docs/GUIDE.md)
 - **Check your institution's rules** on third-party AI before sending course material to a remote model.
 
 ## Commands
-`serve`, `init`, `token`, `courses`, `status`, `sync`, `pending`, `download --all`, `deadlines`, `announcements`, `history`, `digest`, `ics`, `audit`,
+`serve`, `init`, `token`, `courses`, `status`, `check`, `sync`, `pending`, `download --all`, `deadlines`, `announcements`, `history`, `digest`, `ics`, `audit`,
 `llm-check`, `notes MODULE`, `probe`. Run `studyhall <command> --help`; the guide lists what each does.
 
 ## Security

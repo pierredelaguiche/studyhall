@@ -47,6 +47,8 @@ jobs:
           "$exe" --home "$RUNNER_TEMP/home" status | tee status.txt
           grep -q "pdf: PDFium" status.txt
           grep -q "certificates: system trust store" status.txt
+          mkdir -p "$RUNNER_TEMP/study"
+          STUDYHALL_STUDY="$RUNNER_TEMP/study" "$exe" --home "$RUNNER_TEMP/home" check --url https://moodle.org
       - name: Archive
         shell: bash
         run: |
@@ -77,6 +79,8 @@ jobs:
           "$app/Contents/Resources/studyhall/studyhall" --home "$RUNNER_TEMP/home" status | tee status.txt
           grep -q "pdf: PDFium" status.txt
           grep -q "certificates: system trust store" status.txt
+          mkdir -p "$RUNNER_TEMP/study"
+          STUDYHALL_STUDY="$RUNNER_TEMP/study" "$app/Contents/Resources/studyhall/studyhall" --home "$RUNNER_TEMP/home" check --url https://moodle.org
           cp desktop/src-tauri/target/release/bundle/dmg/*.dmg studyhall-desktop-macos-arm64.dmg
       - uses: actions/upload-artifact@v7
         with:

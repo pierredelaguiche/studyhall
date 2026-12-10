@@ -39,6 +39,10 @@ until you press *Download all new* or tick files and press *Download*.
 **macOS will not open the app.** In Terminal: `xattr -d com.apple.quarantine /Applications/Studyhall.app`, then open it again. Or open it
 once, then *System Settings › Privacy & Security* › *Open Anyway* (macOS 14 and earlier: right-click the app › *Open*). Only the first time.
 
+**Nothing downloads, or the app cannot reach Moodle.** Run `studyhall check` (Mac app:
+`/Applications/Studyhall.app/Contents/Resources/studyhall/studyhall check`). It says which folder cannot be read or written, and whether HTTPS
+to Moodle works.
+
 **Signing in from a browser** (Windows, Linux). After you log in, Moodle tries to open an address starting
 `moodlemobile://`. Copy it, paste it into the app, press *Connect*. Can't find it? Press *I cannot find that address*.
 
@@ -67,8 +71,15 @@ sign-in stay. **Remove:** remove add-ons in *Settings › Add-ons*, then delete 
 - **Zip files.** A zip whose folder already exists counts as downloaded. Right-click a zip › *Extract here* to unpack it beside the zip.
 - **Organize** (top of Files) tidies folders you already have. Press *Plan all modules* (or select some and *Plan selected*), check the arrows, untick what should stay, press
   *Apply*. *Undo last organize* reverses all of it.
+- Selecting a Moodle file opens your folders down to where it goes (about two screens at most). *Collapse* returns to years and courses.
+- Code projects (a folder with `.git`) show as one closed entry; very long folders list 300 of your files and count the rest.
+- Files opens on the courses in progress (by their Moodle dates); past years stay closed until you open them.
+- *Deleted here* files are hidden in your folders; the line under the panes counts them, and *Show* lists them (*Settings › Files page*
+  for the default).
 - **Focus** on a folder (right side) to work on just that folder: the Moodle list, *Download all new* and Organize then cover only it.
 - **Week numbers.** "Week 3" in a file name beats the Moodle section it was put in. `studyhall audit` lists files in the wrong week folder.
+- **Open on Moodle.** Point at a course, section or file in the Moodle pane and press *Moodle* to open it in your browser. *About* on a
+  section shows the section's text from Moodle (after the next *Check Moodle*).
 - Right-click anything for more. `p` previews a file. Delete sends one file to the trash.
 
 **Background work.** Checks, downloads and AI run one at a time in the background. The line above *Check Moodle* shows what runs; click it to
@@ -159,6 +170,7 @@ The Mac app needs none of these. Install extras with the app's Python: `.venv/bi
 |---|---|
 | `serve [--port N] [--open tab\|window\|none]` | the web interface |
 | `init`, `token`, `courses`, `status` | setup and inspection in the terminal |
+| `check [--url URL]` | can the app read and write its folders and reach Moodle over HTTPS (exit 1 if not) |
 | `sync [--only files,deadlines,announcements] [--course X] [--if-due]` | check Moodle |
 | `pending`, `download --all` | list or download new files |
 | `deadlines [--all]`, `announcements [--unread --full]`, `history`, `digest` | what the last check found |

@@ -14,8 +14,9 @@ export const colourOf = (dest, folder) => (dest.has(folder) ? dest.get(folder) :
 
 export function defaultOpen(A, T) {
   const l = new Set(), r = new Set();
-  A.courses.forEach((c) => l.add('c:' + c.id)); for (let y = 0; y < 10; y++) l.add('y:' + y);
-  T.root.kids.forEach((d) => { if (d.type === 'dir') r.add(d.rel); });
+  const act = A.courses.filter((c) => c.active), use = act.length ? act : A.courses;
+  use.forEach((c) => { l.add('c:' + c.id); l.add('y:' + yearOf(c)); });
+  T.root.kids.forEach((d) => { if (d.type === 'dir' && (!act.length || act.some((c) => c.folder && under(c.folder, d.rel)))) r.add(d.rel); });
   return [l, r];
 }
 
@@ -31,7 +32,7 @@ export function inFocus(A, focusRel) {
 
 export function leftModel(A, o) {
   const nodes = new Map(), up = new Map(), focusRel = o.focusRel;
-  const group = (id, title, sub, files, kids) => { nodes.set(id, { group: true, files }); return { id, title, sub, files, kids }; };
+  const group = (id, title, sub, files, kids, url = '', about = '') => { nodes.set(id, { group: true, files }); return { id, title, sub, files, kids, url, about }; };
   const fc = courseIn(focusRel), ff = inFocus(A, focusRel);
   const vis = A.files.filter((f) => ff(f) && (o.show === 'all' || f.status === o.show || (o.show === 'downloaded' && f.status === 'extracted')) && (!o.q || (f.name + ' ' + f.sec + ' ' + f.activity).toLowerCase().includes(o.q)));
   const years = [...new Set(A.courses.filter(fc).map(yearOf))].sort((a, b) => (a || 99) - (b || 99)), byYear = years.length > 1, top = [];
@@ -45,8 +46,9 @@ export function leftModel(A, o) {
         const [title, sub] = A.group_by === 'week'
           ? [w === 0 ? 'General' : /^week\s*\d+$/i.test(nm) ? nm : 'Week ' + w, w && nm && !/^week\s*\d+$/i.test(nm) ? nm : '']
           : [nm || (w === 0 ? 'General' : 'Section ' + w), ''];
-        return group(`w:${course.id}:${w}`, title, sub, wf, wf.map((f) => { nodes.set(f.key, f); up.set(f.key, [`w:${course.id}:${w}`, 'c:' + course.id, ...(byYear ? ['y:' + yr] : [])]); return { file: f, to: where(f, course) }; }));
-      }));
+        const sec = (A.sections || {})[course.id + ':' + w] || {};
+        return group(`w:${course.id}:${w}`, title, sub, wf, wf.map((f) => { nodes.set(f.key, f); up.set(f.key, [`w:${course.id}:${w}`, 'c:' + course.id, ...(byYear ? ['y:' + yr] : [])]); return { file: f, to: where(f, course) }; }), sec.url || '', sec.summary || '');
+      }), course.url || '');
       (byYear ? yk : top).push(node);
     }
     if (byYear && yk.length) top.push(group('y:' + yr, yr ? 'Year ' + yr : 'Other courses', '', vis.filter((f) => yearOf(A.courses.find((c) => c.id === f.course) || {}) === yr), yk));
@@ -62,6 +64,12 @@ export function rightTop(T, focusRel) {
   if (!focusRel) return T.root;
   let n = T.root; for (const part of focusRel.split('/')) n = n && n.kids.find((k) => k.type === 'dir' && k.name === part);
   return n || null;
+}
+export const ghostly = (n) => n.type === 'file' && n.status === 'missing';
+export function ghosts(top) {
+  let n = 0;
+  (function w(x) { if (x.type === 'file') { if (ghostly(x)) n++; } else x.kids.forEach(w); })(top);
+  return n;
 }
 export function rightNodes(top) {
   const nodes = new Map();

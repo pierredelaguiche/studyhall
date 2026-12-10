@@ -31,7 +31,7 @@ export function makeActions(cur) {
     const L = S().l, R = S().r;
     if (ids.length) { const other = side === 'l' ? R : L; if (other && other.size()) { crossing = true; other.clear(); crossing = false; } }
     const fs = side === 'l' ? leftFiles(ids) : [];
-    fs.filter((f) => f.status === 'new').forEach((f) => C().openTo(f.folder));
+    C().reveal(fs.map((f) => f.folder).filter(Boolean));
     const next = new Set(keys(fs)), was = C().picked;
     if (next.size !== was.size || [...next].some((k) => !was.has(k))) C().setPicked(next);
     if (!ids.length) { if (!(L && L.size()) && !(R && R.size())) SelBar.hide(); return; }

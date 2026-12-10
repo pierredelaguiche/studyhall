@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -89,6 +91,21 @@ def public_config(base, timeout=10, opener=urllib.request.urlopen):
     if not isinstance(data, list) or not data or data[0].get("error") or not isinstance(data[0].get("data"), dict):
         return None
     return data[0]["data"]
+
+
+def reach(base, timeout=10, opener=urllib.request.urlopen):
+    t = time.monotonic()
+    try:
+        with opener(urllib.request.Request(base, headers={"User-Agent": "studyhall"}), timeout=timeout) as r:
+            r.read(1)
+    except urllib.error.HTTPError:
+        pass
+    except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            return False, f"certificate not trusted ({getattr(reason, 'verify_message', None) or reason})"
+        return False, str(reason)
+    return True, f"answered in {time.monotonic() - t:.1f} s"
 
 
 def find(text, aliases=None, opener=urllib.request.urlopen, timeout=6):

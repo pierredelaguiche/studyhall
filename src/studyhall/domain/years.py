@@ -69,3 +69,8 @@ def year_of(course, first_academic_year=None):
         n = academic_year(start) - first_academic_year + 1
         return n if 1 <= n <= 9 else None
     return None
+
+
+def in_progress(course, now, lead_days=30):
+    start, end = course.get("startdate") or 0, course.get("enddate") or 0
+    return (not start or start <= now + lead_days * 86400) and (not end or end > now)

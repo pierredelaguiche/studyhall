@@ -41,7 +41,7 @@ NAME_STYLES = [
     ["pascal", "PascalCase (LectureNotes03)"],
     ["camel", "camelCase (lectureNotes03)"],
 ]
-DEFAULT_FILES = {"group_by": "section", "organize_own": True, "organize_remove_empty": True, "zip_extracted": True, "zip_search_depth": 4}
+DEFAULT_FILES = {"group_by": "section", "organize_own": True, "organize_remove_empty": True, "zip_extracted": True, "zip_search_depth": 4, "show_deleted": False, "tree_max_files": 300, "tree_skip_projects": True}
 DEFAULT_SYNC = {"files": True, "deadlines": True, "announcements": True, "submission_status_days": 30, "min_interval_minutes": 15}
 HIDE_DEFAULT = ["_moodle_sync", "__pycache__", "node_modules"]
 
@@ -279,6 +279,8 @@ FIELDS = [
      {"card": "Downloads", "advanced": True}),
     ("files.group_by", "Group Moodle files by", "choice", "Sync and files", "How the Moodle pane in Files groups each course. Display only; folders do not change.",
      {"options": [["section", "Moodle section (its own name)"], ["week", "Week number"]], "card": "Files page"}),
+    ("files.show_deleted", "Show files deleted here", "bool", "Sync and files",
+     "Off: your folders hide Moodle files you deleted; the line under the panes says how many.", {"card": "Files page"}),
     ("files.organize_own", "Organize includes your own files", "bool", "Sync and files", "Off: Organize moves only files that came from Moodle.",
      {"card": "Files page"}),
     ("files.organize_remove_empty", "Organize removes emptied folders", "bool", "Sync and files", "Folders left empty by an Organize plan are removed; Undo brings them back.",
@@ -287,6 +289,10 @@ FIELDS = [
      {"card": "Files page"}),
     ("files.zip_search_depth", "Folder levels searched for unpacked zips", "int", "Sync and files", "How deep below the course folder to look for that folder.",
      {"min": 0, "max": 10, "card": "Files page", "advanced": True}),
+    ("files.tree_max_files", "Files listed per folder", "int", "Sync and files", "Your own files past this number are counted, not listed. 0: no limit.",
+     {"card": "Files page", "advanced": True}),
+    ("files.tree_skip_projects", "Do not list code projects", "bool", "Sync and files", "A folder with a .git folder inside shows as one closed entry.",
+     {"card": "Files page", "advanced": True}),
     ("tree_hide", "Folders hidden in Files", "list", "Sync and files", "One name per line. Folders starting with a dot are always hidden.", {"card": "Files page"}),
     ("llm.stop_at", "Stop at this share of your plan limit", "float", "AI and audio", "0.8 stops AI jobs at 80% of your 5-hour or weekly Claude limit.",
      {"min": 0.05, "max": 1, "card": "Usage"}),
@@ -386,7 +392,7 @@ def _raw(s: Settings) -> dict:
 DEFAULTS = {"open_on_launch": "tab", "port": 8765, "timezone": "Europe/Berlin", "sync.files": True, "sync.deadlines": True,
             "sync.announcements": True, "sync.min_interval_minutes": 15, "sync.parallel_downloads": 4, "sync.submission_status_days": 30,
             "week_folders.threshold": DEFAULT_WEEK_RULE["threshold"], "week_folders.categories": DEFAULT_WEEK_RULE["categories"],
-            "notes.max_input_tokens": 24000, "tree_hide": HIDE_DEFAULT, "files.group_by": "section", "files.organize_own": True, "files.organize_remove_empty": True, "files.zip_extracted": True, "files.zip_search_depth": 4, "llm.stop_at": 0.8,
+            "notes.max_input_tokens": 24000, "tree_hide": HIDE_DEFAULT, "files.group_by": "section", "files.organize_own": True, "files.organize_remove_empty": True, "files.zip_extracted": True, "files.zip_search_depth": 4, "files.show_deleted": False, "files.tree_max_files": 300, "files.tree_skip_projects": True, "llm.stop_at": 0.8,
             "organization.layout": "auto", "organization.fallback": DEFAULT_ORGANIZATION["fallback"],
             "organization.week_detection": "automatic", "organization.week_naming": "Week NN",
             "organization.folder_style": "keep", "organization.file_style": "keep",

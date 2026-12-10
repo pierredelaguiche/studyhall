@@ -11,6 +11,12 @@ and Docker share one app-data folder, there is no hosted product, defaults work 
   by browsers). Options: register `moodlemobile://` in the Mac app so the browser hands the address over (check the Moodle app on the same Mac
   does not take it), or a page that shows the address to copy.
 - **Organize with a real model.** Try *Ask* with a local model and Claude on a messy real course and tune its prompt.
+- **Mac app is slow and unresponsive (reported on 2.0.0 beta 3).** The installed `.dmg` app struggles with simple tasks and makes the whole
+  Mac feel slow. Check three areas, on a real study folder:
+  - performance: CPU and memory of the server, the WebView and the Kokoro voice server while idle and on Files (Instruments, `sample`);
+  - responsiveness: what blocks the UI (long tasks in the WebView, slow `/api/*` calls, folder scans and file watching);
+  - permissions and automation: prompts or retries from macOS privacy checks (Files and Folders, Automation, App Translocation when
+    run from the disk image) that stall work in the background. Start with `studyhall check` from inside the installed app.
 
 ## Desktop app (Tauri), with one-step Moodle sign-in
 
@@ -125,6 +131,12 @@ islands* in [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Files and Organize
 
 - **Undo history.** Undo past organizes and moves, not only the last one.
+- **Planned folders in your folders.** Files you deleted are hidden (`files.show_deleted`); folders that *will be created* still show. Hiding
+  them too would hide where most new files go for a new student (whole *Lectures* and *Workshops* folders are planned), so arrows and drops
+  would land on the module folder. Options: show a planned folder only while it receives a selected or pointed-at file, or draw planned
+  folders fainter.
+- **Other views of your folders.** Besides the tree, other ways to see the study folder (to research and decide): for example a week
+  timeline, a per-module grid of what is done or new, or a size map. Pick what helps studying, not only browsing.
 
 ## Settings
 

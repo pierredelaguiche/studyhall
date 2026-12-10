@@ -18,6 +18,7 @@ def natural_key(name):
 def build_tree(ctx, scanned_at=None, scan_error=None):
     x = ctx
     root, hide = x.root, set(x.settings.tree_hide)
+    cap, skip_projects = int(x.settings.files.get("tree_max_files", 300) or 0), x.settings.files.get("tree_skip_projects", True)
     recs = x.files.all()
     unpacked = archives.extracted_for(x, recs)
     real = {}
@@ -42,9 +43,18 @@ def build_tree(ctx, scanned_at=None, scan_error=None):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in hide)
         rel = Path(dirpath).relative_to(root)
         node = ensure(rel.parts)
+        if skip_projects:
+            for d in [d for d in dirnames if (Path(dirpath) / d / ".git").exists()]:
+                ensure(rel.parts + (d,))["project"] = True
+                dirnames.remove(d)
+        shown = 0
         for fn in sorted(filenames):
             if fn.startswith(".") or fn in hide:
                 continue
+            if cap and shown >= cap and "/".join(rel.parts + (fn,)) not in real:
+                node["more"] = node.get("more", 0) + 1
+                continue
+            shown += 1
             p = Path(dirpath) / fn
             try:
                 st = p.stat()

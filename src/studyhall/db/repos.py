@@ -58,8 +58,9 @@ class Structure:
 
     def replace_course(self, course_id, sections, activities, ts):
         self.c.execute("DELETE FROM sections WHERE course_id=?", (course_id,))
-        self.c.executemany("INSERT INTO sections(course_id,section_no,name,visible) VALUES(?,?,?,?)",
-                           [(course_id, s["section_no"], s["name"], 1 if s.get("visible", True) else 0) for s in sections])
+        self.c.executemany("INSERT INTO sections(course_id,section_no,name,visible,summary) VALUES(?,?,?,?,?)",
+                           [(course_id, s["section_no"], s["name"], 1 if s.get("visible", True) else 0, s.get("summary") or "")
+                            for s in sections])
         for a in activities:
             self.c.execute(
                 """INSERT INTO activities(cmid,course_id,section_no,modname,instance,name,url,visible,available,first_seen,last_seen)
@@ -85,6 +86,9 @@ class Structure:
 
     def activity(self, cmid):
         return self.c.execute("SELECT * FROM activities WHERE cmid=?", (cmid,)).fetchone()
+
+    def modnames(self):
+        return {r["cmid"]: r["modname"] for r in self.c.execute("SELECT cmid, modname FROM activities")}
 
 
 

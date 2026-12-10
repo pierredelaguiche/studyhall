@@ -67,6 +67,9 @@ class MockMoodle:
         self._section(course, section)["modules"].append({"id": cmid, "name": name, "modname": modname, "instance": cmid,
                                                           "uservisible": uservisible})
 
+    def set_summary(self, course, section, html):
+        self._section(course, section)["summary"] = html
+
     def clear_files(self, course):
         self.sections[course] = []
 

@@ -74,7 +74,7 @@ def fetch_contents(m: Moodle, course_id):
         else:
             secn, secname = sec.get("section", 0), sec.get("name") or ""
         if not delegated:
-            sections.append({"section_no": secn, "name": secname, "visible": bool(sec.get("visible", 1))})
+            sections.append({"section_no": secn, "name": secname, "visible": bool(sec.get("visible", 1)), "summary": sec.get("summary") or ""})
         for mod in sec.get("modules", []):
             cmid = mod.get("id")
             activities.append({"cmid": cmid, "section_no": secn, "modname": mod.get("modname", ""), "instance": mod.get("instance"),

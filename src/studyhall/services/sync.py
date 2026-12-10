@@ -5,11 +5,14 @@ import json
 from pathlib import Path
 
 from ..domain.duplicates import match_folder
+from ..domain.text import html_to_text
 from ..domain.years import module_dirs, year_dirs
 from ..moodle import fetch
 from ..moodle.client import MoodleError, NetworkError
 from .context import Cancelled
 from .files import FileService
+
+SUMMARY_MAX = 4000
 
 
 def too_soon(ctx) -> bool:
@@ -169,6 +172,8 @@ def run_sync(ctx, m=None, what=None, only_course=None):
                     continue
                 for k in [k for k, e in ctx.pending.items() if e.item.course_id == c["id"]]:
                     ctx.pending.pop(k, None)
+                for s in sections:
+                    s["summary"] = html_to_text(s.get("summary"))[:SUMMARY_MAX]
                 with ctx.conn:
                     ctx.structure.replace_course(c["id"], sections, activities, ctx.ts())
                     r = files.reconcile(c, items)

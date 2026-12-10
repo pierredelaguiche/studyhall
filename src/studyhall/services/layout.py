@@ -9,6 +9,7 @@ from pathlib import Path
 from ..domain.util import is_reserved_name, safe_name
 from . import archives
 from ..domain.weeks import week_dir, week_for
+from ..domain.years import in_progress
 
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WEEK_WORD = re.compile(r"(?:week|wk)[\s_\-]*0*(\d{1,2})(?!\d)", re.I)
@@ -24,6 +25,17 @@ def clean_name(name):
     if not n or n in (".", "..") or n.startswith(".") or _BAD.search(n) or len(n) > 200 or n.endswith(".") or is_reserved_name(n):
         raise LayoutError(f"'{name}' is not a usable folder or file name (no slashes or leading dot)")
     return n
+
+
+def moodle_base(url):
+    url = (url or "").rstrip("/")
+    return url if re.match(r"https?://[^\s/?#]+(/[^\s?#]*)?$", url) else ""
+
+
+def activity_url(site, modname, cmid):
+    if not site or not cmid or not re.fullmatch(r"[a-z][a-z0-9_]*", modname or ""):
+        return ""
+    return f"{site}/mod/{modname}/view.php?id={int(cmid)}"
 
 
 def parent_of(rel):
@@ -388,6 +400,8 @@ class Layout:
         dirs, files = {}, []
         records = x.files.all()
         unpacked = archives.extracted_for(x, records)
+        site = moodle_base(getattr(x, "site_url", ""))
+        mods = x.structure.modnames() if site else {}
 
         def is_dir(rel):
             if rel not in dirs:
@@ -416,7 +430,17 @@ class Layout:
                           "rel": r.rel_path, "folder": folder, "folder_exists": is_dir(folder), "section": r.section_no,
                           "sec": r.sec_name, "activity": r.moodle_name, "size": r.size, "adopted": r.adopted,
                           "first_seen": r.first_seen, "chosen": r.key in targets, "reviewed": r.key in reviewed,
-                          "unpacked": unpacked.get(r.key, "")})
-        return {"courses": [{"id": c["id"], "short": c["shortname"], "name": c["fullname"], "folder": c["folder_rel"]}
+                          "unpacked": unpacked.get(r.key, ""), "url": activity_url(site, mods.get(r.cmid), r.cmid)})
+        now = x.ts()
+        sections = {}
+        if site:
+            for cid in courses:
+                for s in x.structure.sections(cid):
+                    sections[f"{cid}:{s['section_no']}"] = {"url": f"{site}/course/view.php?id={cid}#section-{s['section_no']}",
+                                                             "summary": s["summary"]}
+        return {"courses": [{"id": c["id"], "short": c["shortname"], "name": c["fullname"], "folder": c["folder_rel"],
+                             "active": in_progress(dict(c), now), "url": f"{site}/course/view.php?id={c['id']}" if site else ""}
                             for c in courses.values()],
-                "files": files, "now": x.ts(), "group_by": x.settings.files.get("group_by", "section")}
+                "sections": sections,
+                "files": files, "now": x.ts(), "group_by": x.settings.files.get("group_by", "section"),
+                "show_deleted": bool(x.settings.files.get("show_deleted", False))}
