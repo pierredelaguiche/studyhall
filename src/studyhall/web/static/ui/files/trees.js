@@ -27,7 +27,7 @@ const LeftFile = memo(function LeftFile({ k, p }) {
   const f = k.file, isNew = f.status === 'new', to = k.to;
   const tip = [f.activity, isNew ? `Will be saved in ${to}` + (f.chosen ? ' (your choice)' : ' (suggested)') : f.rel, App.Files.LABEL[f.status]].filter(Boolean).join('\n');
   return html`<li class=${'file st-' + f.status} role="treeitem">
-    <div class=${'frow lf st-' + f.status + (isNew ? ' c' + colourOf(p.dest, f.folder) : '')} draggable="true" data-sel=${f.key} title=${tip}>
+    <div class=${'frow lf st-' + f.status + (isNew ? ' c' + colourOf(p.dest, f.folder) : '') + (f.landing ? ' landing' : '')} draggable="true" data-sel=${f.key} title=${tip}>
       <${SelBox} /><span class="chev ph"></span><span class=${'fic s-' + f.status}><${Icon} name="file" /></span><span class="name">${f.name}</span>
       ${NOTE[f.status] ? html`<span class=${'stt s-' + f.status} title=${f.unpacked ? 'Unpacked in ' + f.unpacked : undefined}>${NOTE[f.status]}</span>` : null}
       ${isNew ? html`<span class="to">${'→ ' + to}</span>` : null}

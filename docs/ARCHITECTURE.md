@@ -176,7 +176,10 @@ Every long action is a `Job` (`web/jobs.py`) submitted through `App.start`; the 
   shares the saved `fsplit` ratio. Expand and Collapse are stateless (`stepLevels` in `ui/files/trees.js` reads the open folders from the DOM), and
   `fitLevels` picks the plan pane's first depth from the row height and pane height. The Download trees render a folder's children only while
   it is open; the first view opens years and courses in progress (`defaultOpen`), arrows from files in closed groups start at the nearest open group
-  (`leftModel().up`), and job progress reloads at most every 3 s. Selecting files calls `reveal`: it opens
+  (`leftModel().up`), and job progress reloads at most every 3 s. `F.act.download` and `place` call `F.onSent`, which clears the
+  Moodle selection. Files that leave `new` between two reloads stay listed as `new` with `landing` for 1.5 s (a `useLayoutEffect` on the raw
+  payload), and their keys join `flows.now`, so the arrow animates even when the download took a few milliseconds; *Download all new*
+  leaves them out. Right-pane selection ids skip `new` and `ignored` file nodes, which have no row. Selecting files calls `reveal`: it opens
   the ancestors of each destination folder, busiest first, while the added rows (children of the folders opened) stay under two pane heights;
   the first destination is always opened. Collapse (`stepLevels`, -1) replaces the open set with the top level, so years (or courses) stay open
   and nothing deeper. `build_tree` does not walk a folder that contains `.git` (`project: true`, setting `files.tree_skip_projects`) and lists

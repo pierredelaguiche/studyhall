@@ -38,6 +38,8 @@
   Python package, Python itself and each Rust crate, with licence texts), made by `packaging/notices.py`.
 - **The Windows and Linux ready-to-run folders read PDFs** (notes from slides), like the Mac app. `studyhall status` shows a `pdf:` line
   saying whether PDF reading works.
+- **Downloads you can see.** Confirming a download clears the selection; each file's arrow keeps moving until it is saved and for a
+  moment after, then the file leaves *New* and its folder flashes on the right. Before, fast downloads just vanished.
 - **Selecting a Moodle file opens the way to its folder,** downloaded ones too, within about two screens of rows: selecting a whole module
   opens the busiest destinations first, and the rest of the arrows point at the nearest open folder.
 - **Collapse goes back to years and courses in one click** (it never closes more than that); *Expand* still opens one level at a time.
@@ -54,6 +56,8 @@
   refused) and reach Moodle, or `--url`, over HTTPS; it exits 1 on a failure. The release builds run it as a smoke test.
 - **PDF previews show in the Mac app.** Its window (WebKit) applied the page's `frame-ancestors 'none'` to the preview frame and showed
   nothing; the page now allows frames from itself only (`frame-ancestors 'self'`).
+- **Fixed: `studyhall announcements` crashed** with `ImportError: cannot import name 'html_to_text'`, with or without `--full`. It imported
+  the function from `web.server`, which no longer has it; it now uses `domain.text`, like the Announcements page. Needs the new Mac app build.
 - Rebuild Docker to get these (`docker compose up -d --build`).
 - Zip paths use `/` on Windows too (they came back with `\` and did not match the file list).
 

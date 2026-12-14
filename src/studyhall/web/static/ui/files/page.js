@@ -65,7 +65,16 @@ export function FilesPage() {
   const later = (fn) => { queue.current.push(fn); bump(); };
   const relayout = useEvent(() => arrowsApi.queue());
 
-  const A = data && data.A, T = data && data.T;
+  const A0 = data && data.A, T = data && data.T;
+  const [landing, setLanding] = useState(() => new Set()), prevA0 = useRef(null), cachedA0 = useRef(A0);
+  useLayoutEffect(() => {
+    const prev = prevA0.current; prevA0.current = A0; if (!prev || !A0 || prev === A0 || prev === cachedA0.current) return;
+    const was = new Map(prev.files.map((f) => [f.key, f.status]));
+    const ks = A0.files.filter((f) => was.get(f.key) === 'new' && f.status !== 'new' && f.status !== 'ignored').map((f) => f.key); if (!ks.length) return;
+    setLanding((s) => new Set([...s, ...ks]));
+    setTimeout(() => setLanding((s) => { const n = new Set(s); ks.forEach((k) => n.delete(k)); return n; }), 1500);
+  }, [A0]);
+  const A = useMemo(() => (!A0 || !landing.size ? A0 : { ...A0, files: A0.files.map((f) => (landing.has(f.key) && f.status !== 'new' ? { ...f, status: 'new', landing: true } : f)) }), [A0, landing]);
   useLayoutEffect(() => { if (A && !openL) { const [l, r] = defaultOpen(A, T); setOpenL(loadSet('oL1') || l); setOpenR(loadSet('oR1') || r); } }, [A]);
   useEffect(() => { if (openL) lput('oL1', JSON.stringify([...openL])); }, [openL]);
   useEffect(() => { if (openR) lput('oR1', JSON.stringify([...openR])); }, [openR]);
@@ -122,6 +131,7 @@ export function FilesPage() {
 
   useEffect(() => {
     F.reload = load;
+    F.onSent = () => { const L = sel.current.l; if (L && L.size()) L.clear(); setPicked((p) => (p.size ? new Set() : p)); };
     let last = 0, t = 0;
     const l = (what) => {
       if (what === 'job') { clearTimeout(t); t = 0; last = Date.now(); load(); }
@@ -129,7 +139,7 @@ export function FilesPage() {
     };
     App.listeners.push(l); load();
     const end = () => act.endDrag(); addEventListener('dragend', end, true);
-    return () => { clearTimeout(t); F.reload = null; App.listeners = App.listeners.filter((x) => x !== l); removeEventListener('dragend', end, true); act.endDrag(); F.look.close(); act.stopLook(); };
+    return () => { clearTimeout(t); F.reload = F.onSent = null; App.listeners = App.listeners.filter((x) => x !== l); removeEventListener('dragend', end, true); act.endDrag(); F.look.close(); act.stopLook(); };
   }, []);
   const lastA = useRef(undefined), cached = useRef(A);
   useEffect(() => {
@@ -155,7 +165,7 @@ export function FilesPage() {
     const members = (id) => { const g = cur.current.lm && cur.current.lm.nodes.get(id); return g && g.group ? g.files.map((f) => f.key) : []; };
     S.l = Selectable(ltree.current, { ids: leftIds, members, onChange: (ids) => act.onSel('l', ids), onOpen: (id) => act.openL(id), onContext: (e, ids) => F.menu(e, act.buildL(ids)), scroller: lbody.current, bandOnRows: false, keys: F.keymap(act.buildL) });
     const rkeys = F.keymap(act.buildR); rkeys.Backspace = rkeys.Delete;
-    S.r = Selectable(rtree.current, { ids: () => [...cur.current.nodesR].filter(([, n]) => !(cur.current.hide && ghostly(n))).map(([k]) => k), onChange: (ids) => { act.onSel('r', ids); setRsel(ids.filter((i) => i.startsWith('p:')).map((i) => i.slice(2))); }, onOpen: (id) => act.openR(id), onContext: (e, ids) => F.menu(e, act.buildR(ids)), scroller: rbody.current, bandOnRows: false, keys: rkeys });
+    S.r = Selectable(rtree.current, { ids: () => [...cur.current.nodesR].filter(([, n]) => !(cur.current.hide && ghostly(n)) && !(n.type === 'file' && (n.status === 'new' || n.status === 'ignored'))).map(([k]) => k), onChange: (ids) => { act.onSel('r', ids); setRsel(ids.filter((i) => i.startsWith('p:')).map((i) => i.slice(2))); }, onOpen: (id) => act.openR(id), onContext: (e, ids) => F.menu(e, act.buildR(ids)), scroller: rbody.current, bandOnRows: false, keys: rkeys });
     return () => { S.l.destroy(); S.r.destroy(); S.l = S.r = null; SelBar.hide(); };
   }, [ready]);
   const synced = useRef(null);
@@ -165,14 +175,14 @@ export function FilesPage() {
   });
   useEffect(() => { if (!hl.size || !rbody.current) return; const r = rbody.current.querySelector('.frow.hl'); if (r) r.scrollIntoView({ block: 'nearest' }); }, [hl]);
 
-  const flowSig = jobs ? [...jobs.flows.now].sort().join('|') + '#' + [...jobs.flows.wait].sort().join('|') : '';
-  const flows = useMemo(() => (jobs ? jobs.flows : { now: new Set(), wait: new Set() }), [flowSig]);
+  const flowSig = (jobs ? [...jobs.flows.now].sort().join('|') + '#' + [...jobs.flows.wait].sort().join('|') : '') + '#' + [...landing].sort().join('|');
+  const flows = useMemo(() => { const b = jobs ? jobs.flows : { now: new Set(), wait: new Set() }; return landing.size ? { now: new Set([...b.now, ...landing]), wait: b.wait } : b; }, [flowSig]);
 
   const inF = useMemo(() => (A ? inFocus(A, focusRel) : null), [A, focusRel]);
   const files = useMemo(() => (A ? A.files.filter(inF) : []), [A, inF]);
   const c = tally(files);
   let nfiles = 0; if (top) (function w(n) { if (n.type === 'file') { if (n.status !== 'new' && n.status !== 'ignored') nfiles++; } else n.kids.forEach(w); })(top);
-  const newKeys = files.filter((f) => f.status === 'new').map((f) => f.key);
+  const newKeys = files.filter((f) => f.status === 'new' && !f.landing).map((f) => f.key);
   const count = (k) => (k === 'all' ? files.length : c[k] || 0);
   const onHover = (e) => {
     const r = e.target.closest && e.target.closest('.frow'); if (!r || !host.current.contains(r)) return arrowsApi.hover(null);

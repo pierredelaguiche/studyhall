@@ -21,11 +21,11 @@
 
 
   F.act = {
-    download(keys) { if (!keys.length) return; return Jobs.run(api('/api/download', { keys }), null, keys); },
+    download(keys) { if (!keys.length) return; if (F.onSent) F.onSent(keys); return Jobs.run(api('/api/download', { keys }), null, keys); },
     ignore: safe(async (keys) => { if (!keys.length) return; await api('/api/ignore', { keys }); toast(`Ignored ${keys.length} file(s)`, { undo: () => F.act.unignore(keys) }); await F.changed(); }),
     unignore: (keys) => keys.length ? Jobs.run(api('/api/unignore', { keys })) : null,
     forget: safe(async (keys) => { if (!keys.length) return; await api('/api/close', { keys }); toast(`Forgot ${keys.length} file(s): they will not be offered again`); await F.changed(); }),
-    place(keys, dir) { if (!keys.length) return; return Jobs.run(api('/api/place', { keys, dir }), null, keys); },
+    place(keys, dir) { if (!keys.length) return; if (F.onSent) F.onSent(keys); return Jobs.run(api('/api/place', { keys, dir }), null, keys); },
     retarget: safe(async (keys, dir) => { const r = await api('/api/retarget', { keys, dir }); toast(`${r.changed} file(s) will be saved in ${dir ? F.base(dir) : 'the study folder'}`); await F.changed(); }),
   };
 

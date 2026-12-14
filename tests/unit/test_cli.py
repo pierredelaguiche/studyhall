@@ -56,6 +56,17 @@ def test_sync_pending_download_deadlines_ics_status(cenv, capsys, tmp_path):
     assert f"schema v{latest}" in s and "4.5.15" in s and "pdf: PDFium " in s and "certificates: " in s
 
 
+def test_announcements_prints_the_message_as_text(cenv, capsys):
+    cenv.mock.forums = [{"id": 61, "course": 7, "type": "news"}]
+    cenv.mock.discussions = {61: [{"discussion": 5001, "subject": "Room change", "message": "<p>Now in <b>B12</b></p><script>x()</script>",
+                                   "created": NOW, "modified": NOW}]}
+    run(cenv, "sync", "--only", "announcements")
+    capsys.readouterr()
+    run(cenv, "announcements", "--full")
+    out = capsys.readouterr().out
+    assert "[CSCI.999] Room change" in out and "Now in B12" in out and "x()" not in out and "<b>" not in out
+
+
 def test_sync_if_due_skips_a_recent_run(cenv, capsys):
     run(cenv, "sync", "--only", "deadlines")
     capsys.readouterr()

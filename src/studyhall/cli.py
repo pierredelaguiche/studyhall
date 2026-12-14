@@ -173,7 +173,7 @@ def cmd_deadlines(args):
 
 
 def cmd_announcements(args):
-    from .web.server import html_to_text
+    from .domain.text import html_to_text
     ctx = build_ctx(args, need_moodle=False, need_root=False)
     for a in ctx.announcements.recent(args.limit, unread_only=args.unread):
         print(f"{fmt_ts(a['created'])}  [{a['course_short']}] {a['subject']}  ({a['author']})")

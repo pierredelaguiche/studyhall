@@ -511,6 +511,7 @@ li.dir.open > .frow .inc.total, li.dir:not(.open) > .frow .inc.direct:not(.solo)
 .arrows .ar.wait { opacity: .9; } .arrows .ar.wait .ln { stroke-dasharray: 3 5; }
 @media (prefers-reduced-motion: reduce) { .arrows .ar.flow .ln { animation-duration: 2s; } }
 .frow.arrive { animation: arrive 1.7s ease-out; }
+.frow.landing { animation: landing 1.5s ease-in forwards; pointer-events: none; } @keyframes landing { 0%, 40% { opacity: 1; } 100% { opacity: .3; } }
 @keyframes arrive { 0%, 35% { background: var(--ok-bg); box-shadow: inset 3px 0 0 var(--ok); } 100% { background: transparent; box-shadow: inset 3px 0 0 transparent; } }
 .frow .chev { flex: none; } .frow.dir .name { min-width: 3ch; }
 
