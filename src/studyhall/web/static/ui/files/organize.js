@@ -2,11 +2,12 @@ import { html, Icon, useState, useEffect, useLayoutEffect, useMemo, useRef } fro
 import { plural, under } from './model.js';
 import { stepLevels, fitLevels } from './trees.js';
 
-const LAYOUTS = [['', 'Module default'], ['week_only', 'Week only'], ['week_category', 'Week, then type'], ['category_week', 'Type, then week'],
+const LAYOUTS = [['', 'Module default'], ['category', 'Type only'], ['week_only', 'Week only'], ['week_category', 'Week, then type'], ['category_week', 'Type, then week'],
   ['moodle', 'Moodle structure'], ['flat', 'Flat'], ['existing', 'Keep structure']];
 const inside = (rel, base) => (rel === base ? '' : rel.slice(base.length + 1));
 const dirOf = (rel) => rel.slice(0, Math.max(0, rel.lastIndexOf('/')));
 const baseOf = (rel) => rel.slice(rel.lastIndexOf('/') + 1);
+const YEAR = /^(y|yr|year)[\s_-]*0*\d{1,2}$/i;
 let lastUndo = null, dragged = null;
 
 function findNode(n, rel) { if (n.rel === rel) return n; for (const k of n.kids || []) if (k.type === 'dir' && (rel === k.rel || rel.startsWith(k.rel + '/'))) return findNode(k, rel); return null; }
@@ -136,22 +137,62 @@ function OrgArrows({ host, left, right, ver }) {
   </svg>`;
 }
 
+function YearRow({ r, y, colours, onYear }) {
+  const moving = r.checked && r.to !== r.from, bad = r.collision && !r.checked, at = dirOf(moving ? r.to : r.from);
+  const tip = [r.course, 'Now: ' + r.from, bad ? r.collision_reason : r.why].filter(Boolean).join('\n');
+  return html`<li class="file" role="treeitem">
+    <div class=${'frow rf ymod ostate-' + (bad ? 'bad' : moving ? 'moved' : 'same') + (moving ? ` mv c${colours.get(at) || 0}` : '')} data-now=${moving ? r.from : undefined} data-to=${moving ? r.to : r.from} title=${tip}>
+      <span class="fic"><${Icon} name="folder" /></span><span class="name">${r.name}</span>
+      ${bad ? html`<span class="otag k-bad">Conflict</span>` : !moving ? html`<span class="faint sm ywhy">${r.why}</span>` : null}
+      <select class="oyear" aria-label=${'Year folder for ' + r.name} onChange=${(e) => onYear(r, e.target.value)}>
+        <option value="" selected=${!moving}>${dirOf(r.from) ? 'Stay in ' + dirOf(r.from) : 'Stay'}</option>
+        ${Object.values(y.years).filter((n) => n !== dirOf(r.from)).map((n) => html`<option value=${n} selected=${moving && at === n}>${'→ ' + n}</option>`)}</select>
+    </div></li>`;
+}
+
+function YearPane({ y, rows, colours, onYear }) {
+  const groups = new Map();
+  for (const n of y.existing) groups.set(n, []);
+  for (const r of rows) { const d = dirOf(r.checked ? r.to : r.from); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(r); }
+  const loose = groups.get('') || [];
+  const names = [...groups.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const item = (r) => html`<${YearRow} key=${r.course_id} r=${r} y=${y} colours=${colours} onYear=${onYear} />`;
+  return html`<ul class="tree otree ytree" role="tree" aria-label="Module folders after the plan">
+    ${names.map((d) => { const fresh = !y.existing.includes(d); return html`<li class="dir open" role="treeitem" aria-expanded="true" key=${d}>
+      <div class=${'frow dir yrow' + (fresh ? ` mv c${colours.get(d) || 0}` : '')} data-to=${d}><span class="fic"><${Icon} name="folder" /></span><span class="name">${d}</span>
+        ${fresh ? html`<span class="otag k-new">new</span>` : null}<span class="fmeta">${plural(groups.get(d).length, 'module')}</span></div>
+      <ul role="group">${groups.get(d).map(item)}</ul></li>`; })}
+    ${loose.length ? html`<li class="dir open" role="treeitem" aria-expanded="true"><div class="frow dir yrow"><span class="fic"><${Icon} name="folder" /></span><span class="name">Study folder</span><span class="fmeta">${plural(loose.length, 'module')}</span></div>
+      <ul role="group">${loose.map(item)}</ul></li>` : null}</ul>`;
+}
+
 const changes = (plans, rows) => rows.filter((r) => r.checked && r.to !== r.from).length + plans.reduce((s, p) => s + p.folders.filter((f) => !f.collision).length, 0);
 
 export function useOrganize({ T, reveal, reload, active }) {
   const [opts, setOptsS] = useState({ layout: '', names: true });
   const [plan, setPlan] = useState(null), [rows, setRows] = useState([]), [busy, setBusy] = useState(''), [edit, setEdit] = useState(null), [undo, setUndo] = useState(lastUndo);
-  const [closed, setClosed] = useState(() => new Set()), [q, setQ] = useState('');
+  const [closed, setClosed] = useState(() => new Set()), [q, setQ] = useState(''), [years, setYears] = useState(null), [yrows, setYrows] = useState([]), [kind, setKind] = useState('tidy');
   const run = (label, fn) => async (...a) => { setBusy(label); try { await fn(...a); } catch (e) { toast(e.message, { err: true }); } finally { setBusy(''); } };
-  const make = run('plan', async (paths, o = opts) => {
+  const make = run('plan', async (paths, o = opts, k = 'tidy') => {
     const p = await api('/api/organize/plan', { paths, options: o });
-    p.paths = paths; setPlan(p); setEdit(null); setClosed(new Set());
+    p.paths = paths; setYears(null); setYrows([]); setKind(k); setPlan(p); setEdit(null); setClosed(new Set());
     setRows(p.plans.flatMap((x) => x.moves.map((r) => ({ ...r, cid: x.course_id, base: x.folder, orig: { to: r.to, why: r.why, kind: r.kind, placed: r.placed, checked: r.checked } }))));
     if (p.outside.length) toast(`${plural(p.outside.length, 'selected item')} not in a module folder: left out`, { err: true });
     reveal(p.plans.flatMap((x) => x.moves.map((r) => r.now)));
   });
-  const setOpts = (o) => { setOptsS(o); if (plan) make(plan.paths, o); };
-  const discard = () => { setPlan(null); setRows([]); setEdit(null); };
+  const setOpts = (o) => { setOptsS(o); if (plan) make(plan.paths, o, kind); };
+  const byType = (year) => make([year], { ...opts, layout: 'category' }, 'type');
+  const discard = () => { setPlan(null); setRows([]); setEdit(null); setYears(null); setYrows([]); };
+  const sortYears = run('years', async (which) => {
+    const y = await api('/api/organize/years', { options: which ? { which } : {} });
+    discard(); setKind('years'); setYears(y); setYrows(y.moves);
+    reveal(y.moves.filter((r) => r.checked).map((r) => r.from));
+  });
+  const onYear = (r, name) => {
+    const to = name ? name + '/' + r.name : r.from;
+    if (name && yrows.some((x) => x.course_id !== r.course_id && x.checked && x.to.toLowerCase() === to.toLowerCase())) return toast('Another module already goes there', { err: true });
+    setYrows((rs) => rs.map((x) => (x.course_id === r.course_id ? { ...x, to, checked: !!name && to !== r.from, collision: false, why: name ? 'Your choice' : x.why } : x)));
+  };
   const set = (r, patch) => setRows((rs) => rs.map((x) => (x.from === r.from ? { ...x, ...patch } : x)));
   const onCheck = (r, on) => set(r, { checked: on });
   const rowOf = (f) => f.row || { from: f.rel, now: f.now, to: f.rel, name: f.name, kind: 'edit', why: '', placed: true, checked: false, collision: false, cid: f.cid, base: f.base, extra: true };
@@ -191,8 +232,16 @@ export function useOrganize({ T, reveal, reload, active }) {
     }
     toast(n ? `${plural(n, 'suggestion')} from ${who}` : 'The model left them as they are');
   });
-  const total = changes(plans, rows);
+  const ytotal = yrows.filter((r) => r.checked && r.to !== r.from).length;
+  const total = years ? ytotal : changes(plans, rows);
+  const applyYears = async () => {
+    const res = await api('/api/organize/years/apply', { moves: yrows.map((r) => ({ course_id: r.course_id, from: r.from, to: r.to, checked: r.checked })) });
+    lastUndo = { moved: res.moved, created: res.created }; setUndo(lastUndo); discard();
+    toast(`Sorted ${plural(res.moved.length, 'module')} into year folders`);
+    await reload();
+  };
   const apply = run('apply', async () => {
+    if (years) return applyYears();
     const body = plans.map((p) => ({ course_id: p.course_id, scope: p.scope, options: opts, folders: p.folders.filter((f) => !f.collision).map((f) => ({ from: f.from, to: f.to })),
       moves: rows.filter((r) => r.cid === p.course_id).map((r) => ({ from: r.from, to: r.to, checked: r.checked })), empty: p.empty }));
     const res = await api('/api/organize/apply', { plans: body });
@@ -208,34 +257,74 @@ export function useOrganize({ T, reveal, reload, active }) {
   });
   const trees = useMemo(() => (T ? plans.map((p) => afterTree(T, p.folder, p, rows.filter((r) => r.cid === p.course_id))) : []), [plan, rows, T]);
   const colours = useMemo(() => {
+    if (years) return new Map([...new Set(yrows.map((r) => dirOf(r.to)).filter(Boolean))].sort().map((d, i) => [d, i % 8]));
     const ds = [...new Set([...rows.filter((r) => r.checked && r.to !== r.from).map((r) => dirOf(r.to)), ...plans.flatMap((p) => p.folders.filter((f) => !f.collision).map((f) => f.to))])].sort();
     return new Map(ds.map((d, i) => [d, i % 8]));
-  }, [rows, plan]);
+  }, [rows, plan, years, yrows]);
   const toggle = (rel) => setClosed((s) => { const n = new Set(s); if (n.has(rel)) n.delete(rel); else n.add(rel); return n; });
   const step = (ch) => { if (ch) setClosed((s) => { const n = new Set(s); ch.open.forEach((i) => n.delete(i)); ch.shut.forEach((i) => n.add(i)); return n; }); };
-  return { opts, setOpts, plan, plans, rows, busy, edit, setEdit, retarget, menu, undo, closed, setClosed, toggle, step, q, setQ, make, discard, onCheck, onEdit, open, ask, total, apply, undoIt, trees, colours, active };
+  return { kind, byType, years, yrows, sortYears, onYear, opts, setOpts, plan, plans, rows, busy, edit, setEdit, retarget, menu, undo, closed, setClosed, toggle, step, q, setQ, make, discard, onCheck, onEdit, open, ask, total, apply, undoIt, trees, colours, active };
 }
 
-export function OrganizeTools({ o, sel, focusRel }) {
-  const { opts, setOpts, plan, busy, undo, make, discard, total, apply, undoIt } = o;
+export function OrganizeTools({ o }) {
+  const { plan, years, busy, undo, discard, total, apply, undoIt } = o;
+  return html`
+    ${undo ? html`<button disabled=${!!busy} onClick=${undoIt}>Undo last organize</button>` : null}
+    ${plan || years ? html`
+      <button disabled=${!!busy} title="Back to the list of tidy-ups" onClick=${discard}>Discard plan</button>
+      <button class="primary" id="oapply" disabled=${!!busy || !total} onClick=${apply}>${busy === 'apply' ? 'Applying…' : `Apply ${plural(total, 'change')}`}</button>` : null}`;
+}
+
+function TidyOptions({ o, layout = true }) {
+  const { opts, setOpts, busy } = o;
+  return html`
+    ${layout ? html`<label class="oopt"><span>Layout</span><select aria-label="Layout for this plan" title="Folder layout for this plan only; the default comes from Settings › Organization" disabled=${!!busy} onChange=${(e) => setOpts({ ...opts, layout: e.target.value })}>
+      ${LAYOUTS.map(([k, l]) => html`<option value=${k} selected=${opts.layout === k}>${l}</option>`)}</select></label>` : null}
+    <label class="oopt"><span>Names</span><select aria-label="Names" title="Apply the folder and file name styles from Settings › Organization" disabled=${!!busy} onChange=${(e) => setOpts({ ...opts, names: e.target.value === '1' })}>
+      <option value="1" selected=${opts.names}>Apply styles</option><option value="0" selected=${!opts.names}>Keep</option></select></label>`;
+}
+
+function WhichOption({ o, value, onPick }) {
+  return html`<label class="oopt"><span>Modules</span><select aria-label="Which modules" title="Which module folders go into year folders; the default is in Settings" disabled=${!!o.busy} onChange=${(e) => onPick(e.target.value)}>
+    <option value="ended" selected=${value === 'ended'}>Ended</option><option value="all" selected=${value === 'all'}>All</option></select></label>`;
+}
+
+function Task({ icon, title, text, children, id }) {
+  return html`<li class="otask" id=${id}><span class="oticon"><${Icon} name=${icon} /></span><div class="otbody"><h3>${title}</h3><p>${text}</p><div class="otrow">${children}</div></div></li>`;
+}
+
+function Tasks({ o, sel, focusRel, T }) {
+  const { busy, make, sortYears, byType } = o;
   const scope = sel.length ? sel : focusRel ? [focusRel] : [];
   const what = sel.length ? `Plan selected (${sel.length})` : focusRel ? 'Plan ' + baseOf(focusRel) : '';
-  return html`
-    <select class="opt" aria-label="Layout for this plan" title="Folder layout for this plan only; the default comes from Settings › Organization" onChange=${(e) => setOpts({ ...opts, layout: e.target.value })}>
-      ${LAYOUTS.map(([k, l]) => html`<option value=${k} selected=${opts.layout === k}>${'Layout: ' + l}</option>`)}</select>
-    <select class="opt" aria-label="Names" title="Apply the folder and file name styles from Settings › Organization" onChange=${(e) => setOpts({ ...opts, names: e.target.value === '1' })}>
-      <option value="1" selected=${opts.names}>Names: apply styles</option><option value="0" selected=${!opts.names}>Names: keep</option></select>
-    ${undo ? html`<button disabled=${!!busy} onClick=${undoIt}>Undo last organize</button>` : null}
-    ${plan ? html`
-      <button disabled=${!!busy} title="Changing the layout or names plans again" onClick=${discard}>Discard plan</button>
-      <button class="primary" id="oapply" disabled=${!!busy || !total} onClick=${apply}>${busy === 'apply' ? 'Applying…' : `Apply ${plural(total, 'change')}`}</button>` : html`
-      ${focusRel ? null : html`<button class=${what ? '' : 'primary'} disabled=${!!busy} title="Plan every module folder" onClick=${() => make([])}>${busy === 'plan' && !what ? 'Planning…' : 'Plan all modules'}</button>`}
-      ${what ? html`<button class="primary" id="oplan" disabled=${!!busy} title=${scope.join('\n')} onClick=${() => make(scope)}>${busy === 'plan' ? 'Planning…' : what}</button>` : null}`}`;
+  const yearDirs = ((T && T.root.kids) || []).filter((k) => k.type === 'dir' && YEAR.test(k.name)).map((k) => k.rel).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const shown = focusRel ? yearDirs.filter((d) => under(focusRel, d) || under(d, focusRel)) : yearDirs;
+  return html`<ul class="otasks" aria-label="Tidy-ups">
+    <${Task} id="ot-tidy" icon="files" title="Tidy inside modules" text="Sort the files in each module folder into week or type folders.">
+      <${TidyOptions} o=${o} />
+      <span class="otact">${focusRel ? null : html`<button class=${what ? '' : 'primary'} disabled=${!!busy} title="Plan every module folder" onClick=${() => make([])}>${busy === 'plan' && !what ? 'Planning…' : 'Plan all modules'}</button>`}
+      ${what ? html`<button class="primary" id="oplan" disabled=${!!busy} title=${scope.join('\n')} onClick=${() => make(scope)}>${busy === 'plan' ? 'Planning…' : what}</button>` : null}</span>
+    <//>
+    ${focusRel ? null : html`<${Task} id="ot-years" icon="history" title="Sort modules into years" text="Move module folders into Y1, Y2… to archive them. Moodle keeps matching them.">
+      <span class="otact"><button id="oyears" disabled=${!!busy} onClick=${() => sortYears('')}>${busy === 'years' ? 'Planning…' : 'Plan years'}</button></span>
+    <//>`}
+    <${Task} id="ot-type" icon="columns" title="Divide a year by type" text="Give every module in a year its Lectures, Workshops… folders.">
+      ${shown.length ? shown.map((d) => html`<button class="ychip" disabled=${!!busy} title=${'Plan every module in ' + d + ' with the Type only layout'} onClick=${() => byType(d)}>${'Plan ' + d + ' by type'}</button>`)
+        : html`<span class="faint sm">No year folders yet: sort modules into years first.</span>`}
+    <//>
+  </ul>`;
 }
 
+const TITLES = { tidy: 'Tidy inside modules', type: 'Divide by type', years: 'Sort modules into years' };
+
 export function organizeHint(o, focusRel) {
-  const { plan, plans, rows, open, total } = o;
-  if (!plan) return `Select folders or files on the left, or plan ${focusRel ? 'this folder' : 'all modules'}. Nothing moves until you apply.`;
+  const { plan, plans, rows, open, total, years, yrows } = o;
+  if (years) {
+    const bad = yrows.filter((r) => r.collision && !r.checked).length, made = new Set(yrows.filter((r) => r.checked && r.to !== r.from).map((r) => dirOf(r.to)).filter((d) => !years.existing.includes(d))).size;
+    return total ? [plural(total, 'module folder') + ' to move', made ? plural(made, 'year folder') + ' created' : '', bad ? plural(bad, 'conflict') : '', 'Moodle keeps matching them', 'one Undo reverses it all'].filter(Boolean).join(' · ')
+      : 'Nothing to move: modules are in year folders, not ended, or their year is unknown.';
+  }
+  if (!plan) return `Pick a tidy-up on the right${focusRel ? ' for this folder' : ''}. Nothing moves until you apply.`;
   if (!plans.length) return 'Already organized: every file fits the layout and name styles.';
   const folders = plans.reduce((s, p) => s + p.folders.filter((f) => !f.collision).length, 0), empty = plans.reduce((s, p) => s + p.empty.length, 0);
   const conflicts = plans.reduce((s, p) => s + p.conflicts, 0), files = rows.filter((r) => r.checked && r.to !== r.from).length;
@@ -243,25 +332,28 @@ export function organizeHint(o, focusRel) {
     empty ? plural(empty, 'emptied folder') + ' removed' : '', open.length ? `${open.length} not placed` : '', conflicts ? plural(conflicts, 'conflict') : '', total ? 'one Undo reverses it all' : ''].filter(Boolean).join(' · ');
 }
 
-export function OrganizePane({ o, host, left, focusRel }) {
-  const { plan, plans, busy, edit, setEdit, closed, setClosed, toggle, step, q, setQ, onCheck, onEdit, open, ask, trees, colours, active } = o;
+export function OrganizePane({ o, host, left, focusRel, sel = [], T = null }) {
+  const { plan, plans, busy, edit, setEdit, closed, setClosed, toggle, step, q, setQ, onCheck, onEdit, open, ask, trees, colours, active, years, yrows, onYear, kind, sortYears } = o;
   const body = useRef(null);
   useLayoutEffect(() => { if (plans.length) { const ch = fitLevels(body.current); if (ch) setClosed(new Set(ch.shut)); } }, [plan]);
   useEffect(() => { if (edit) { const el = document.querySelector('.pane.plan .opath'); if (el) { el.focus(); el.select(); } } }, [edit]);
   const rp = { edit, onCheck, onEdit, onEditing: setEdit, menu: o.menu, retarget: o.retarget };
-  const ver = useMemo(() => ({}), [trees, closed, active, edit, q]);
+  const ver = useMemo(() => ({}), [trees, closed, active, edit, q, yrows]);
   const ghost = (d, label, title) => html`<button class="ghost" title=${title} disabled=${!trees.length} onClick=${() => step(stepLevels(body.current, d))}>${label}</button>`;
+  const title = years ? TITLES.years : plan ? (kind === 'type' ? 'Divide ' + (plan.paths[0] || '') + ' by type' : TITLES.tidy) : 'Organize';
   return html`<section class="pane plan" inert=${!active} aria-label="Organize">
-    <header><h2>After organizing</h2><div class="ptools">
-      ${open.length ? html`<button class="ai-ask" disabled=${!!busy || !plan.model || !!plan.model.error} title=${'Sends the names of the unplaced files, not their content, to ' + modelLine(plan.model)} onClick=${ask}>${busy === 'ask' ? 'Asking…' : `Ask ${plan.model && !plan.model.error ? plan.model.model : 'a model'} (${open.length})`}</button>` : null}
-      ${ghost(1, 'Expand', 'Open one more level')}${ghost(-1, 'Collapse', 'Close the deepest open level')}
-      <div class="search sm"><${Icon} name="search" /><input type="search" placeholder="Filter" value=${q} aria-label="Filter the plan" onInput=${(e) => setQ(e.target.value.trim().toLowerCase())} /></div>
+    <header><h2>${title}</h2><div class="ptools">
+      ${plan && open.length ? html`<button class="ai-ask" disabled=${!!busy || !plan.model || !!plan.model.error} title=${'Sends the names of the unplaced files, not their content, to ' + modelLine(plan.model)} onClick=${ask}>${busy === 'ask' ? 'Asking…' : `Ask ${plan.model && !plan.model.error ? plan.model.model : 'a model'} (${open.length})`}</button>` : null}
+      ${plan ? html`${ghost(1, 'Expand', 'Open one more level')}${ghost(-1, 'Collapse', 'Close the deepest open level')}
+      <div class="search sm"><${Icon} name="search" /><input type="search" placeholder="Filter" value=${q} aria-label="Filter the plan" onInput=${(e) => setQ(e.target.value.trim().toLowerCase())} /></div>` : null}
     </div></header>
+    ${plan ? html`<div class="obar"><${TidyOptions} o=${o} layout=${kind !== 'type'} /></div>` : years ? html`<div class="obar"><${WhichOption} o=${o} value=${years.which} onPick=${sortYears} /></div>` : null}
     <div class="pbody obody" ref=${body}>
-      ${!plan ? html`<div class="empty"><b>No plan yet</b>${`Pick folders on the left, or plan ${focusRel ? baseOf(focusRel) : 'all modules'}.`}</div>`
+      ${years ? (yrows.length ? html`<${YearPane} y=${years} rows=${yrows} colours=${colours} onYear=${onYear} />` : html`<div class="empty"><b>No followed modules.</b></div>`)
+        : !plan ? html`<${Tasks} o=${o} sel=${sel} focusRel=${focusRel} T=${T} />`
         : !plans.length ? html`<div class="empty"><b>Already organized.</b>${plan.tidy ? plural(plan.tidy, 'module') + ' checked.' : ''}</div>`
         : html`<ul class="tree otree" role="tree" aria-label="Folders after the plan">${trees.map((t, i) => html`<${PlanDir} key=${t.rel} n=${t} base=${plans[i].folder} closed=${closed} toggle=${toggle} colours=${colours} rp=${rp} isRoot=${true} q=${q} />`)}</ul>`}
     </div>
   </section>
-  ${active && plans.length ? html`<${OrgArrows} host=${host} left=${left} right=${body} ver=${ver} />` : null}`;
+  ${active && (plans.length || years) ? html`<${OrgArrows} host=${host} left=${left} right=${body} ver=${ver} />` : null}`;
 }

@@ -6,12 +6,14 @@ import re
 from pathlib import Path
 
 from ..domain import organization as rules
+from ..domain import years
 from ..domain.naming import format_name, name_key
 from ..domain.util import safe_name
 from . import organization as org
 
 JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
-TARGETS = ("auto", "week_only", "week_category", "category_week", "moodle", "flat", "existing")
+TARGETS = ("auto", "category", "week_only", "week_category", "category_week", "moodle", "flat", "existing")
+WHICH = ("ended", "all")
 AI_SYSTEM = ("You organise one university module folder. You get the folders the plan already uses and files the rules could not place. "
              "Answer with one JSON object only: each key is a file path exactly as given, each value is its new path relative to the module "
              "folder (folders and file name). Keep the file extension. Reuse the given folders where they fit; create a folder only when "
@@ -270,6 +272,90 @@ def apply(ctx, body, layout_service):
         except (ValueError, OSError):
             pass
     return {"moved": [*done["moved"], *files["moved"]], "created": sorted({*done["created"], *files["created"]}), "removed": removed}
+
+
+def plan_years(ctx, options=None):
+    options = options or {}
+    which = str(options.get("which") or ctx.settings.files.get("organize_years", "ended"))
+    if which not in WHICH:
+        raise ValueError("choose ended or all")
+    root, now = ctx.root, ctx.ts()
+    every = [dict(c) for c in ctx.courses.all()]
+    starts = [c["startdate"] for c in every if c["startdate"]]
+    first = years.academic_year(min(starts)) if starts else None
+    have = years.year_dirs(root)
+    taken = {c["folder_rel"] for c in every if c["folder_rel"]}
+    rows, claimed = [], {}
+    for c in sorted((c for c in every if c["tracked"] and c["folder_rel"]), key=lambda c: c["folder_rel"].casefold()):
+        rel = c["folder_rel"]
+        parts = rel.split("/")
+        ended = bool(c["enddate"]) and c["enddate"] <= now
+        n, how = years.year_reason(c, first)
+        row = {"course_id": c["id"], "course": c["fullname"], "from": rel, "to": rel, "name": parts[-1], "year": n, "ended": ended,
+               "checked": False, "collision": False, "why": ""}
+        if len(parts) == 2:
+            m = years.YEAR_DIR.match(parts[0])
+            row["year"] = int(m.group(3)) if m else n
+            row["why"] = "In a year folder"
+        elif len(parts) > 2:
+            row["why"] = "Not a module folder place"
+        elif not (root / rel).is_dir():
+            row["why"] = "Folder missing"
+        elif not n:
+            row["why"] = "Year unknown"
+        elif which == "ended" and not ended:
+            row["why"] = "Not ended"
+        else:
+            to = f"{years.year_folder(root, n)}/{parts[0]}"
+            row.update(to=to, checked=True, why=f"Year {n} from the " + ("module code" if how == "code" else "start date"))
+            if (root / to).exists() or (root / to).is_symlink() or to in taken:
+                row.update(collision=True, checked=False, collision_reason="Something already has this name there.")
+            claimed.setdefault(to.casefold(), []).append(row)
+        rows.append(row)
+    for group in claimed.values():
+        if len(group) > 1:
+            for row in group:
+                row.update(collision=True, checked=False, collision_reason="Two modules would get this folder.")
+    names = {n: d.name for n, d in have.items()}
+    for row in rows:
+        if row["year"] and row["year"] not in names:
+            names[row["year"]] = years.year_folder(root, row["year"])
+    top = max([4, *names])
+    return {"kind": "years", "which": which, "moves": rows, "years": {str(n): names.get(n) or years.year_folder(root, n) for n in range(1, top + 1)},
+            "existing": sorted(d.name for d in have.values()), "count": sum(r["checked"] for r in rows),
+            "conflicts": sum(r["collision"] for r in rows)}
+
+
+def apply_years(ctx, body, layout_service):
+    if not isinstance(body, dict) or not isinstance(body.get("moves"), list):
+        raise ValueError("invalid plan")
+    folders = {c["id"]: c["folder_rel"] for c in ctx.courses.tracked() if c["folder_rel"]}
+    clean, seen = [], set()
+    for move in body["moves"]:
+        if not isinstance(move, dict) or not move.get("checked", True):
+            continue
+        old, new = str(move.get("from", "")), str(move.get("to", "")).strip().strip("/")
+        if folders.get(move.get("course_id")) != old:
+            raise ValueError("a module folder changed since the plan; make a fresh plan")
+        if new == old:
+            continue
+        parts = new.split("/")
+        if len(parts) != 2 or not years.YEAR_DIR.match(parts[0]) or parts[1] != old.rsplit("/", 1)[-1] or safe_name(parts[0]) != parts[0]:
+            raise ValueError(f"not a year folder place: {new}")
+        if new.casefold() in seen:
+            raise ValueError("two modules would get the same folder")
+        seen.add(new.casefold())
+        clean.append((old, new))
+    moved, created = [], []
+    try:
+        for old, new in clean:
+            entry, made = layout_service.move_module(old, new)
+            moved.append(entry)
+            created += made
+    except (ValueError, OSError) as error:
+        layout_service.undo(moved, created)
+        raise ValueError(str(error)) from error
+    return {"moved": moved, "created": sorted(set(created)), "removed": []}
 
 
 def _clean_answer(text):

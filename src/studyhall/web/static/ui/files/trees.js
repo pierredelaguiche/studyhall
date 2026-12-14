@@ -27,9 +27,10 @@ const LeftFile = memo(function LeftFile({ k, p }) {
   const f = k.file, isNew = f.status === 'new', to = k.to;
   const tip = [f.activity, isNew ? `Will be saved in ${to}` + (f.chosen ? ' (your choice)' : ' (suggested)') : f.rel, App.Files.LABEL[f.status]].filter(Boolean).join('\n');
   return html`<li class=${'file st-' + f.status} role="treeitem">
-    <div class=${'frow lf st-' + f.status + (isNew ? ' c' + colourOf(p.dest, f.folder) : '') + (f.landing ? ' landing' : '')} draggable="true" data-sel=${f.key} title=${tip}>
+    <div class=${'frow lf st-' + f.status + (isNew ? ' c' + colourOf(p.dest, f.folder) : '') + (f.busy ? ' busy' : '')} draggable=${f.busy ? undefined : 'true'} data-sel=${f.key} title=${tip}>
       <${SelBox} /><span class="chev ph"></span><span class=${'fic s-' + f.status}><${Icon} name="file" /></span><span class="name">${f.name}</span>
-      ${NOTE[f.status] ? html`<span class=${'stt s-' + f.status} title=${f.unpacked ? 'Unpacked in ' + f.unpacked : undefined}>${NOTE[f.status]}</span>` : null}
+      ${f.busy ? html`<span class="stt s-busy" title="Right-click to stop">${f.saved ? 'Saved' : 'Downloading'}</span>` : null}
+      ${!f.busy && NOTE[f.status] ? html`<span class=${'stt s-' + f.status} title=${f.unpacked ? 'Unpacked in ' + f.unpacked : undefined}>${NOTE[f.status]}</span>` : null}
       ${isNew ? html`<span class="to">${'→ ' + to}</span>` : null}
       <span class="fmeta">${f.size && !there(f) ? fmtSize(f.size) : ''}</span>
       <span class="acts"><button title="Look inside without saving it (p)" onClick=${(e) => { e.stopPropagation(); p.preview(f); }}>Preview</button>${f.url ? html`<a class="mlink" href=${f.url} target="_blank" rel="noopener noreferrer" title="Open this activity on Moodle in your browser" onClick=${(e) => e.stopPropagation()}>Moodle</a>` : null}</span>

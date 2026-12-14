@@ -50,6 +50,9 @@ class Courses:
     def get(self, cid):
         return self.c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
 
+    def set_folder(self, cid, folder_rel):
+        self.c.execute("UPDATE courses SET folder_rel=? WHERE id=?", (folder_rel, cid))
+
 
 class Structure:
 

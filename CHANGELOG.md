@@ -38,8 +38,15 @@
   Python package, Python itself and each Rust crate, with licence texts), made by `packaging/notices.py`.
 - **The Windows and Linux ready-to-run folders read PDFs** (notes from slides), like the Mac app. `studyhall status` shows a `pdf:` line
   saying whether PDF reading works.
-- **Downloads you can see.** Confirming a download clears the selection; each file's arrow keeps moving until it is saved and for a
-  moment after, then the file leaves *New* and its folder flashes on the right. Before, fast downloads just vanished.
+- **Organize, revamped.** It opens on three tidy-ups instead of a row of buttons: *Tidy inside modules* (as before, now with a *Type
+  only* layout), *Sort modules into years* (moves module folders into `Y1`, `Y2`…, ended modules by default, `files.organize_years`;
+  Moodle matches, records and Undo follow the move) and *Divide a year by type* (`Y3/<module>/Lectures`, `…/Workshops`). Options sit
+  with each tidy-up; the header keeps only Undo, Discard and Apply. New endpoints `/api/organize/years` and `/api/organize/years/apply`.
+  Docker users: `docker compose up -d --build`.
+- **Files stay in *New* until their download has finished.** Every file of a running download stays listed, lightly highlighted
+  (*Downloading*, then *Saved*), with its arrow moving, until the whole job ends; then it leaves *New* and its folder flashes on the right.
+  Before, each file vanished as soon as it was saved while the download was still running. Right-click on such a file offers only *Stop
+  download*. Every action (download, ignore, change destination, move, delete…) clears the selection of the files it acted on.
 - **Selecting a Moodle file opens the way to its folder,** downloaded ones too, within about two screens of rows: selecting a whole module
   opens the busiest destinations first, and the rest of the arrows point at the nearest open folder.
 - **Collapse goes back to years and courses in one click** (it never closes more than that); *Expand* still opens one level at a time.

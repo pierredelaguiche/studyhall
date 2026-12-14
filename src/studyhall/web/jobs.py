@@ -178,7 +178,8 @@ class Job:
                 if v["state"] == "active" and len(now) < NOW_CAP:
                     now.append(v["key"])
             waiting = [v["key"] for v in self.items.values() if v["state"] == "waiting"][:NOW_CAP] if self.running else []
-        return {"unit": self.unit, "items": len(self.items), "counts": counts, "now": now, "waits": waiting, "id": self.id, "n": getattr(self, "seq", 0), "name": self.name, "title": self.title, "state": self.state, "error": self.error,
+            held = [v["key"] for v in self.items.values()] if self.state in ("queued", "running") else []
+        return {"unit": self.unit, "items": len(self.items), "counts": counts, "now": now, "waits": waiting, "held": held, "id": self.id, "n": getattr(self, "seq", 0), "name": self.name, "title": self.title, "state": self.state, "error": self.error,
                 "done": self.done, "total": self.total, "detail": self.detail, "created": self.created, "started": self.started,
                 "finished": self.finished, "lines": len(self.log), "last": self.log[-1] if self.log else "",
                 "cancelling": self._cancel.is_set() and self.state == "running"}

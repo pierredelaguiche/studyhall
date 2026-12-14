@@ -9,7 +9,7 @@ from pathlib import Path
 from ..domain.util import is_reserved_name, safe_name
 from . import archives
 from ..domain.weeks import week_dir, week_for
-from ..domain.years import in_progress
+from ..domain.years import YEAR_DIR, in_progress
 
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 WEEK_WORD = re.compile(r"(?:week|wk)[\s_\-]*0*(\d{1,2})(?!\d)", re.I)
@@ -293,11 +293,55 @@ class Layout:
             raise LayoutError(f"renaming folders stopped: {error}") from error
         return {"moved": moved, "created": created}
 
+    def move_module(self, old, new):
+        from .sync import COURSE_MAP
+        old, new = self._norm(old), self._norm(new)
+        x = self.x
+        course = next((c for c in x.courses.all() if c["folder_rel"] == old), None)
+        if course is None or not old:
+            raise LayoutError(f"'{old}' is not a module folder")
+        parts = new.split("/") if new else []
+        if not parts or len(parts) > 2 or (len(parts) == 2) != bool(YEAR_DIR.match(parts[0])):
+            raise LayoutError("a module folder sits in the study folder or in a year folder (Y1, Year 2, …)")
+        for part in parts:
+            clean_name(part)
+        if parts[-1].startswith("_"):
+            raise LayoutError("a module folder cannot start with an underscore")
+        if new == old:
+            raise LayoutError("the module folder is already there")
+        if any(p == new or p.startswith(new + "/") or new.startswith(p + "/") for p in self.protected() if p != old):
+            raise LayoutError(f"'{new}' belongs to another module")
+        src = self.abs(old)
+        if not src.is_dir():
+            raise LayoutError(f"'{old}' is not a folder")
+        dst = self.abs(new, must_exist=False)
+        if dst.exists() or dst.is_symlink():
+            raise LayoutError(f"'{new}' already exists")
+        before = self._destination_snapshot(old)
+        created = self._ensure(parent_of(new))
+        try:
+            os.rename(src, dst)
+        except OSError:
+            shutil.move(str(src), str(dst))
+        self._after_move(old, new, explicit=False)
+        with x.conn:
+            x.courses.set_folder(course["id"], new)
+            added = dict(x.settings_repo.get(COURSE_MAP, {}) or {})
+            if added.get(str(course["id"])) == old:
+                added[str(course["id"])] = new
+                x.settings_repo.set(COURSE_MAP, added)
+        return {"from": old, "to": new, "dir": True, "module": course["id"], "destinations_before": before}, created
+
     def undo(self, moved, created=()):
 
         restored, skipped = [], []
         for m in reversed(list(moved)):
             try:
+                if m.get("module"):
+                    self.move_module(m["to"], m["from"])
+                    self._restore_destinations(m.get("destinations_before", {}))
+                    restored.append(m["from"])
+                    continue
                 self._do_move(self._norm(m["to"]), self._norm(m["from"]), explicit=False)
                 self._restore_destinations(m.get("destinations_before", {}))
                 restored.append(m["from"])

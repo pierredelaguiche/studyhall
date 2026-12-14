@@ -131,6 +131,8 @@ islands* in [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Files and Organize
 
 - **Undo history.** Undo past organizes and moves, not only the last one.
+- **Type above modules.** `Y3/Lectures/<module>` would need a course to own several folders (`folder_rel` is one) and `module_dirs` to look
+  a level deeper; today *Divide a year by type* builds `Y3/<module>/Lectures`. Same for an `Archive/` folder above year folders.
 - **Planned folders in your folders.** Files you deleted are hidden (`files.show_deleted`); folders that *will be created* still show. Hiding
   them too would hide where most new files go for a new student (whole *Lectures* and *Workshops* folders are planned), so arrows and drops
   would land on the module folder. Options: show a planned folder only while it receives a selected or pointed-at file, or draw planned

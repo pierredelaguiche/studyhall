@@ -171,15 +171,28 @@ Every long action is a `Job` (`web/jobs.py`) submitted through `App.start`; the 
   are expressed in post-rename paths. Collisions are flagged and unticked. `_emptied` lists folders whose files all leave. `apply` recomputes the plan,
   refuses stale folder renames or unknown sources, keeps every target inside the module folder with `safe_name` parts, runs `Layout.rename_dirs`, then
   `Layout.move_plan` (validated first, rolled back on failure; Undo restores paths and explicit destinations), then `Layout.rmdir` on the emptied folders.
-  Undo needs no record of removed folders: moving a file back recreates its parent. In the browser, `useOrganize` in `ui/files/organize.js` holds the
-  plan; the page renders its header tools (`OrganizeTools`) and pane (`OrganizePane`) in the same grid as Download, where a second splitter in column 4
-  shares the saved `fsplit` ratio. Expand and Collapse are stateless (`stepLevels` in `ui/files/trees.js` reads the open folders from the DOM), and
+  Undo needs no record of removed folders: moving a file back recreates its parent. Plans take the layouts in `TARGETS`, which adds `category`
+  (*Type only*) to the course layouts; *Divide a year by type* is `plan_paths([year], {layout: category})`. Type folders stay inside module
+  folders (`Y3/<module>/Lectures`), never above them (`Y3/Lectures/<module>`): a course has one `folder_rel`, every destination is built under
+  it, and `module_dirs` only finds module folders in the study folder or a year folder, so the inverted layout would split a module and lose
+  its Moodle match on the next sync. *Sort modules into years* is `plan_years` / `apply_years`: one row per followed module in the study
+  folder, moved to `year_folder(root, n)/<name>` when `years.year_reason` finds a year (module code level, else start date against the first
+  academic year) and, unless `which` (default `files.organize_years`) is `all`, the course has ended; modules already in a year folder stay.
+  `apply_years` accepts only `<year dir>/<same name>` for a course whose `folder_rel` is still the row's `from`, and runs
+  `Layout.move_module` for each (rolled back on failure). `move_module` is the only move of a protected module folder: it renames the folder,
+  rewrites records like any move (`_after_move`), sets `courses.folder_rel` and the `course_folders` entry, and returns a `moved` entry with
+  `module`; `Layout.undo` sends such entries back through `move_module`, which re-checks both ends, so a forged undo cannot move a module
+  anywhere a module folder may not be. In the browser, `useOrganize` in `ui/files/organize.js` holds the plan (`kind`: `tidy`, `type` or
+  `years`); the page renders its header tools (`OrganizeTools`: Undo, Discard, Apply only) and pane (`OrganizePane`) in the same grid as
+  Download, where a second splitter in column 4 shares the saved `fsplit` ratio. With no plan the pane lists the tidy-ups (`Tasks`, each with
+  its options); a plan shows its options in a bar under the pane header. The year plan (`YearPane`) groups modules by destination folder,
+  each row with a year `select`, and its moved rows carry `data-now`, so `OrgArrows` draws them like file moves. Expand and Collapse are stateless (`stepLevels` in `ui/files/trees.js` reads the open folders from the DOM), and
   `fitLevels` picks the plan pane's first depth from the row height and pane height. The Download trees render a folder's children only while
   it is open; the first view opens years and courses in progress (`defaultOpen`), arrows from files in closed groups start at the nearest open group
-  (`leftModel().up`), and job progress reloads at most every 3 s. `F.act.download` and `place` call `F.onSent`, which clears the
-  Moodle selection. Files that leave `new` between two reloads stay listed as `new` with `landing` for 1.5 s (a `useLayoutEffect` on the raw
-  payload), and their keys join `flows.now`, so the arrow animates even when the download took a few milliseconds; *Download all new*
-  leaves them out. Right-pane selection ids skip `new` and `ignored` file nodes, which have no row. Selecting files calls `reveal`: it opens
+  (`leftModel().up`), and job progress reloads at most every 3 s. Every `F.act` action, move and delete calls `F.onSent`, which clears both selections. A running download job
+  reports all its item keys (`held` in `/api/jobs`); `Jobs.flows().held` maps them to the job, and the Files page shows those files as `new`
+  with `busy` (and `saved` once on disk) until the job ends, so a file never leaves *New* mid-download. Saved held files join `flows.now` for
+  the arrow animation; *Download all new* leaves busy files out, and their context menu is only *Stop download* (cancels the job). Right-pane selection ids skip `new` and `ignored` file nodes, which have no row. Selecting files calls `reveal`: it opens
   the ancestors of each destination folder, busiest first, while the added rows (children of the folders opened) stay under two pane heights;
   the first destination is always opened. Collapse (`stepLevels`, -1) replaces the open set with the top level, so years (or courses) stay open
   and nothing deeper. `build_tree` does not walk a folder that contains `.git` (`project: true`, setting `files.tree_skip_projects`) and lists

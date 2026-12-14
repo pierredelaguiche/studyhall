@@ -468,11 +468,11 @@ const Jobs = {
     return 'done' + (j.finished ? ' ' + fmtTime(j.finished) : '');
   },
   flows() {
-    const now = new Set(), wait = new Set();
-    for (const s of Jobs.soon) s.keys.forEach((k) => wait.add(k));
-    for (const j of Jobs.list) if (j.unit === 'download' && Jobs.active(j)) { (j.now || []).forEach((k) => now.add(k)); (j.waits || []).forEach((k) => wait.add(k)); }
+    const now = new Set(), wait = new Set(), held = new Map();
+    for (const s of Jobs.soon) s.keys.forEach((k) => { wait.add(k); held.set(k, s.job); });
+    for (const j of Jobs.list) if (j.unit === 'download' && Jobs.active(j)) { (j.now || []).forEach((k) => now.add(k)); (j.waits || []).forEach((k) => wait.add(k)); (j.held || []).forEach((k) => held.set(k, j.id)); }
     now.forEach((k) => wait.delete(k));
-    return { now, wait };
+    return { now, wait, held };
   },
   count(j) {
     if (!j.unit || !j.items) return '';

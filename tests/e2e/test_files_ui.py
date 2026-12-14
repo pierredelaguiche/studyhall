@@ -15,8 +15,7 @@ MOD = "CSCI.999 Test Module"
 def wait_job(ui):
     ui.page.wait_for_timeout(350)
     _wait_job(ui)
-    ui.page.wait_for_function("() => !document.querySelector('.frow.landing')", timeout=6000)
-    ui.page.wait_for_timeout(150)
+    ui.page.wait_for_function("() => !document.querySelector('.frow.busy')", timeout=8000)
 
 
 def rows(ui, scope=".pane.left"):
@@ -106,7 +105,7 @@ def test_status_dropdown_filters_and_bulk_download_and_ignore(fui):
     assert "3 Moodle files selected" in bar.inner_text() and bar.get_by_role("button", name="Download 3").is_visible()
     bar.get_by_role("button", name="Ignore 3").click()
     fui.page.wait_for_timeout(500)
-    assert selected(fui) == 3 and fui.page.locator(".frow.selected.st-ignored").count() == 3
+    assert selected(fui) == 0 and fui.page.locator(".frow.st-ignored").count() == 3
     show.select_option("ignored")
     assert rows(fui).count() == 3 and "Ignored (3)" in show.locator("option:checked").inner_text()
     show.select_option("new")
@@ -769,20 +768,61 @@ def test_deleted_files_are_hidden_until_you_ask_and_the_setting_shows_them(fui):
     finish(fui)
 
 
-def test_a_download_clears_the_selection_shows_its_arrow_moving_then_leaves_new(fui):
+def test_files_stay_in_new_highlighted_until_the_whole_download_ends_and_can_only_be_stopped(fui):
+    fui.mock.file_delay = 0.8
+    fui.app.x.settings.sync["parallel_downloads"] = 1
     go_files(fui, show="new")
     page = fui.page
     leaves = page.locator(".pane.left .frow.lf")
-    name = leaves.nth(0).locator(".name").inner_text()
+    first, second = leaves.nth(0).locator(".name").inner_text(), leaves.nth(1).locator(".name").inner_text()
     leaves.nth(0).click()
     leaves.nth(1).click(modifiers=["Meta"])
     page.locator("#selbar").get_by_role("button", name=re.compile("^Download 2")).click()
     assert selected(fui) == 0
-    page.wait_for_selector(".pane.left .frow.lf.landing")
-    assert page.locator(".arrows .ar.flow").count() >= 2
+    page.wait_for_function("() => document.querySelectorAll('.pane.left .frow.lf.busy').length === 2")
+    assert page.locator(".arrows .ar.flow, .arrows .ar.wait").count() >= 2
+    page.wait_for_selector(".pane.left .frow.lf.busy .stt.s-busy >> text=Saved", timeout=6000)
+    assert page.locator(".pane.left .frow.lf", has_text=first).count() == 1 and leaves.count() == 10
+    page.locator(".pane.left .frow.lf.busy", has_text=second).click(button="right")
+    items = page.locator("#ctx [role=menuitem]")
+    assert items.count() == 1 and items.first.inner_text().startswith("Stop download")
+    page.keyboard.press("Escape")
+    wait_job(fui)
     page.wait_for_function("() => document.querySelectorAll('.pane.left .frow.lf').length === 8", timeout=10000)
-    assert page.locator(".pane.left .frow.lf", has_text=name).count() == 0 and page.locator(".arrows .ar.flow").count() == 0
+    assert page.locator(".pane.left .frow.lf.busy").count() == 0 and page.locator(".arrows .ar.flow").count() == 0
     assert page.locator("#dlall").get_attribute("data-n") == "8"
+    finish(fui)
+
+
+def test_ignore_clears_the_selection_of_the_files_it_acted_on(fui):
+    go_files(fui, show="all")
+    page = fui.page
+    leaves = page.locator(".pane.left .frow.lf.st-new")
+    leaves.nth(0).click()
+    leaves.nth(1).click(modifiers=["Meta"])
+    page.locator("#selbar").get_by_role("button", name=re.compile("^Ignore 2")).click()
+    page.wait_for_function("() => document.querySelectorAll('.pane.left .frow.lf.st-ignored').length === 2")
+    assert selected(fui) == 0
+    finish(fui)
+
+
+def test_stop_download_from_the_right_click_menu(fui):
+    fui.mock.file_delay = 1.5
+    fui.app.x.settings.sync["parallel_downloads"] = 1
+    go_files(fui, show="new")
+    page = fui.page
+    leaves = page.locator(".pane.left .frow.lf")
+    leaves.nth(0).click()
+    leaves.nth(1).click(modifiers=["Meta"])
+    leaves.nth(2).click(modifiers=["Meta"])
+    page.locator("#selbar").get_by_role("button", name=re.compile("^Download 3")).click()
+    page.wait_for_selector(".pane.left .frow.lf.busy")
+    page.wait_for_timeout(400)
+    page.locator(".pane.left .frow.lf.busy").first.click(button="right")
+    page.get_by_role("menuitem", name=re.compile("^Stop download")).click()
+    wait_job(fui)
+    assert page.locator(".pane.left .frow.lf.busy").count() == 0
+    assert len([p for p in fui.root.rglob("*.pdf") if p.name.startswith("Lecture") or p.name.startswith("Workshop")]) < 3
     finish(fui)
 
 

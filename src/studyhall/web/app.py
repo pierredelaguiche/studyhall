@@ -435,6 +435,14 @@ class App:
         with self.lock, self.x.conn:
             return reorganize_service.apply_all(self.x, body, self.layout)
 
+    def organize_years(self, options=None):
+        with self.lock:
+            return reorganize_service.plan_years(self.x, options)
+
+    def organize_years_apply(self, body):
+        with self.lock:
+            return reorganize_service.apply_years(self.x, body, self.layout)
+
     def organize_suggest(self, course_id, rels, options=None, scope=None):
         with self.lock:
             return reorganize_service.suggest(self.x, self.ai, course_id, rels, options, scope)

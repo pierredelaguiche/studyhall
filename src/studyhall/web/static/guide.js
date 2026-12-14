@@ -48,8 +48,11 @@
             'Files you already have, anywhere in the module, are not downloaded again.',
             'Updated files keep the old copy in _old_versions.',
             'Right-click for rename, move, new folder, delete (to the trash), Extract here for .zip.',
-            'Organize (top of Files) tidies folders you already have: press Plan all modules (or select some), check the arrows, Apply.',
-            'Untick a file to keep it where it is. Undo last organize puts everything back.'),
+            'Organize (top of Files) tidies folders you already have. Pick a tidy-up, check the arrows, Apply.',
+            'Tidy inside modules sorts files into week or type folders: plan all modules, or select some first.',
+            'Sort modules into years moves module folders into Y1, Y2… (ended ones by default). Moodle keeps matching them.',
+            'Divide a year by type gives every module in Y3 its Lectures, Workshops… folders (Y3/<module>/Lectures).',
+            'Untick a file, or set a module to Stay, to keep it where it is. Undo last organize puts everything back.'),
 
           h('h2', { id: 'study', text: 'Study' }),
           L('Pick a module, click a file to open it.',

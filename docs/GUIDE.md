@@ -69,8 +69,17 @@ sign-in stay. **Remove:** remove add-ons in *Settings › Add-ons*, then delete 
 - **Safe by default.** A file you already have is not downloaded again. Files you move are followed. A changed file keeps its old version in
   `_old_versions/`. Changing a setting never moves existing files.
 - **Zip files.** A zip whose folder already exists counts as downloaded. Right-click a zip › *Extract here* to unpack it beside the zip.
-- **Organize** (top of Files) tidies folders you already have. Press *Plan all modules* (or select some and *Plan selected*), check the arrows, untick what should stay, press
-  *Apply*. *Undo last organize* reverses all of it.
+- **Organize** (top of Files) tidies folders you already have. It opens on three tidy-ups; each is a preview with arrows until you press
+  *Apply*, and *Undo last organize* reverses all of it.
+  - *Tidy inside modules*: sorts files into week or type folders inside each module. Pick the layout and names, then *Plan all modules*
+    (or select some and *Plan selected*). Untick what should stay.
+  - *Sort modules into years*: moves module folders into year folders (`Y1`, `Y2`…; an existing `Year 1` style is reused), to archive past
+    years. The year comes from the module code (SCC.**2**11 → year 2) or the start date. By default only modules that have ended move
+    (*Modules: All* for every one; `files.organize_years`); change a module's year, or set it to *Stay*, in the list. Moodle keeps
+    matching the moved folders and new files go to their new place.
+  - *Divide a year by type*: *Plan Y3 by type* gives every module in `Y3` its own *Lectures*, *Workshops*… folders
+    (`Y3/<module>/Lectures`), using your categories. Type folders sit inside modules, not above them: a module's files must stay in its
+    one module folder for Moodle files to keep finding their place.
 - Selecting a Moodle file opens your folders down to where it goes (about two screens at most). *Collapse* returns to years and courses.
 - Code projects (a folder with `.git`) show as one closed entry; very long folders list 300 of your files and count the rest.
 - Files opens on the courses in progress (by their Moodle dates); past years stay closed until you open them.
@@ -148,7 +157,7 @@ For power users and installs from the code.
 ### More settings
 - Organization: category names, keywords, rules, catch-all folder, week names, name styles, per-course overrides. Unknown files go to the
   catch-all rather than being guessed.
-- Zip: `files.zip_extracted`, `files.zip_search_depth` (4). Organize: `files.organize_own`, `files.organize_remove_empty`.
+- Zip: `files.zip_extracted`, `files.zip_search_depth` (4). Organize: `files.organize_own`, `files.organize_remove_empty`, `files.organize_years` (`ended`).
 - Add-ons: installers and packages under `addons` in `config.json`. Portals: `site_aliases`.
 - Calendar import: daily or weekly rules, up to 1 MB and 500 events. *Compile PDF* for `.tex` needs `pdflatex`.
 

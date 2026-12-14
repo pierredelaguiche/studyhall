@@ -51,10 +51,14 @@ export function makeActions(cur) {
   }
   async function moveOnDisk(fs) {
     const rels = fs.map((f) => f.rel), dir = await F.pickFolder({ title: `Move ${plural(rels.length, 'file')} to…`, ok: 'Move here', start: F.parent(rels[0]) });
-    if (dir !== null) { const r = await F.moveTo(rels, dir); if (r && r.moved.length) showMoved(r.moved); }
+    if (dir !== null) { F.onSent(); const r = await F.moveTo(rels, dir); if (r && r.moved.length) showMoved(r.moved); }
   }
   function buildL(ids) {
-    const fs = leftFiles(ids), on = fs.filter(there);
+    const fs = leftFiles(ids), on = fs.filter(there), busy = fs.filter((f) => f.busy);
+    if (busy.length) {
+      const jobs = [...new Set(busy.map((f) => C().held.get(f.key)).filter(Boolean))], n = jobs.reduce((t, id) => t + ((Jobs.list.find((j) => j.id === id) || {}).items || 0), 0);
+      return [{ label: n > busy.length ? `Stop download (${n} files)` : 'Stop download', cls: 'danger', on: !!jobs.length, title: 'Stops the download these files are part of', fn: () => { F.onSent(); jobs.forEach((id) => Jobs.cancel(id)); } }];
+    }
     return [...F.moodleActions(fs, { place: placeInto, change: changeDest }),
       { label: 'Preview', key: 'p', sep: true, on: fs.length === 1, title: 'Quick look without saving (p)', fn: () => lookIds('l', ids) },
       { label: on.length ? `Move ${on.length} to…` : 'Move to…', on: !!on.length, fn: () => moveOnDisk(on) },
@@ -69,14 +73,14 @@ export function makeActions(cur) {
   async function doMove(ids) {
     const ns = rightNodes(ids).filter(movable); if (!ns.length) return;
     const dir = await F.pickFolder({ title: `Move ${plural(ns.length, 'item')} to…`, ok: 'Move here', start: F.parent(ns[0].rel), hide: ns.filter((n) => n.type === 'dir').map((n) => n.rel) });
-    if (dir === null) return; const r = await F.moveTo(ns.map((n) => n.rel), dir); if (r && r.moved.length) showMoved(r.moved);
+    if (dir === null) return; F.onSent(); const r = await F.moveTo(ns.map((n) => n.rel), dir); if (r && r.moved.length) showMoved(r.moved);
   }
   async function doRename(ids) { const ns = rightNodes(ids).filter(movable); if (ns.length !== 1) return; const to = await F.rename(ns[0].rel); if (to) reveal(to); }
   const doDelete = safe(async (ids) => {
     const ns = rightNodes(ids).filter(movable), files = ns.filter((n) => n.type === 'file'), dirs = ns.filter((n) => n.type === 'dir'); if (!ns.length) return;
     const lines = [...files, ...dirs].slice(0, 12).map((n) => n.rel + (n.type === 'dir' ? '/' : '')); if (ns.length > 12) lines.push(`… and ${ns.length - 12} more`);
     const ok = await dialog({ title: `Delete ${plural(ns.length, 'item')}?`, text: (files.length ? 'Files go to the Trash and can be restored. ' : '') + (dirs.length ? 'Folders are removed only if they are empty.' : ''), path: lines.join('\n'), ok: 'Delete', danger: true });
-    if (!ok) return; let done = 0; const fail = [];
+    if (!ok) return; F.onSent(); let done = 0; const fail = [];
     for (const n of files) { try { await api('/api/delete', { rel: n.rel }); done++; } catch (e) { fail.push(e.message); } }
     for (const n of dirs) { try { await api('/api/fs/rmdir', { rel: n.rel }); done++; } catch (e) { fail.push(n.name + ': ' + e.message); } }
     S().r.clear(); toast(`${done} deleted` + (fail.length ? `. ${fail.length} not deleted: ${fail[0]}` : ''), fail.length ? { err: true } : {}); await F.changed();

@@ -41,7 +41,7 @@ NAME_STYLES = [
     ["pascal", "PascalCase (LectureNotes03)"],
     ["camel", "camelCase (lectureNotes03)"],
 ]
-DEFAULT_FILES = {"group_by": "section", "organize_own": True, "organize_remove_empty": True, "zip_extracted": True, "zip_search_depth": 4, "show_deleted": False, "tree_max_files": 300, "tree_skip_projects": True}
+DEFAULT_FILES = {"group_by": "section", "organize_own": True, "organize_remove_empty": True, "zip_extracted": True, "zip_search_depth": 4, "show_deleted": False, "tree_max_files": 300, "tree_skip_projects": True, "organize_years": "ended"}
 DEFAULT_SYNC = {"files": True, "deadlines": True, "announcements": True, "submission_status_days": 30, "min_interval_minutes": 15}
 HIDE_DEFAULT = ["_moodle_sync", "__pycache__", "node_modules"]
 
@@ -285,6 +285,8 @@ FIELDS = [
      {"card": "Files page"}),
     ("files.organize_remove_empty", "Organize removes emptied folders", "bool", "Sync and files", "Folders left empty by an Organize plan are removed; Undo brings them back.",
      {"card": "Files page"}),
+    ("files.organize_years", "Sort into years moves", "choice", "Sync and files", "Which module folders Organize › Sort into years puts in year folders.",
+     {"options": [["ended", "Modules that have ended"], ["all", "Every module"]], "card": "Files page"}),
     ("files.zip_extracted", "Unpacked zips count as downloaded", "bool", "Sync and files", "A Moodle .zip whose folder of the same name exists shows as Extracted.",
      {"card": "Files page"}),
     ("files.zip_search_depth", "Folder levels searched for unpacked zips", "int", "Sync and files", "How deep below the course folder to look for that folder.",
@@ -392,7 +394,7 @@ def _raw(s: Settings) -> dict:
 DEFAULTS = {"open_on_launch": "tab", "port": 8765, "timezone": "Europe/Berlin", "sync.files": True, "sync.deadlines": True,
             "sync.announcements": True, "sync.min_interval_minutes": 15, "sync.parallel_downloads": 4, "sync.submission_status_days": 30,
             "week_folders.threshold": DEFAULT_WEEK_RULE["threshold"], "week_folders.categories": DEFAULT_WEEK_RULE["categories"],
-            "notes.max_input_tokens": 24000, "tree_hide": HIDE_DEFAULT, "files.group_by": "section", "files.organize_own": True, "files.organize_remove_empty": True, "files.zip_extracted": True, "files.zip_search_depth": 4, "files.show_deleted": False, "files.tree_max_files": 300, "files.tree_skip_projects": True, "llm.stop_at": 0.8,
+            "notes.max_input_tokens": 24000, "tree_hide": HIDE_DEFAULT, "files.group_by": "section", "files.organize_own": True, "files.organize_remove_empty": True, "files.zip_extracted": True, "files.zip_search_depth": 4, "files.show_deleted": False, "files.tree_max_files": 300, "files.tree_skip_projects": True, "files.organize_years": "ended", "llm.stop_at": 0.8,
             "organization.layout": "auto", "organization.fallback": DEFAULT_ORGANIZATION["fallback"],
             "organization.week_detection": "automatic", "organization.week_naming": "Week NN",
             "organization.folder_style": "keep", "organization.file_style": "keep",

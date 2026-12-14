@@ -285,6 +285,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, a.organize_plan(body.get("paths") or [], body.get("options")))
             elif path == "/api/organize/apply":
                 return self._send(200, a.organize_apply(body))
+            elif path == "/api/organize/years":
+                return self._send(200, a.organize_years(body.get("options")))
+            elif path == "/api/organize/years/apply":
+                return self._send(200, a.organize_years_apply(body))
             elif path == "/api/organize/suggest":
                 return self._send(200, a.organize_suggest(body["course_id"], body.get("paths") or [], body.get("options"), body.get("scope")))
             elif path == "/api/ai/generated":

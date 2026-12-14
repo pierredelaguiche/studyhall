@@ -59,16 +59,20 @@ def academic_year(ts) -> int:
 
 
 def year_of(course, first_academic_year=None):
+    return year_reason(course, first_academic_year)[0]
 
+
+def year_reason(course, first_academic_year=None):
     text = f"{course.get('shortname') or ''} {course.get('fullname') or ''}".upper()
     m = CODE_LEVEL.search(text)
     if m and 1 <= int(m.group(1)) <= 9:
-        return int(m.group(1))
+        return int(m.group(1)), "code"
     start = course.get("startdate") or 0
     if start and first_academic_year:
         n = academic_year(start) - first_academic_year + 1
-        return n if 1 <= n <= 9 else None
-    return None
+        if 1 <= n <= 9:
+            return n, "start"
+    return None, ""
 
 
 def in_progress(course, now, lead_days=30):

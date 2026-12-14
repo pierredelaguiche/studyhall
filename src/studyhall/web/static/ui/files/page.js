@@ -66,15 +66,9 @@ export function FilesPage() {
   const relayout = useEvent(() => arrowsApi.queue());
 
   const A0 = data && data.A, T = data && data.T;
-  const [landing, setLanding] = useState(() => new Set()), prevA0 = useRef(null), cachedA0 = useRef(A0);
-  useLayoutEffect(() => {
-    const prev = prevA0.current; prevA0.current = A0; if (!prev || !A0 || prev === A0 || prev === cachedA0.current) return;
-    const was = new Map(prev.files.map((f) => [f.key, f.status]));
-    const ks = A0.files.filter((f) => was.get(f.key) === 'new' && f.status !== 'new' && f.status !== 'ignored').map((f) => f.key); if (!ks.length) return;
-    setLanding((s) => new Set([...s, ...ks]));
-    setTimeout(() => setLanding((s) => { const n = new Set(s); ks.forEach((k) => n.delete(k)); return n; }), 1500);
-  }, [A0]);
-  const A = useMemo(() => (!A0 || !landing.size ? A0 : { ...A0, files: A0.files.map((f) => (landing.has(f.key) && f.status !== 'new' ? { ...f, status: 'new', landing: true } : f)) }), [A0, landing]);
+  const heldSig = jobs ? [...jobs.flows.held].map(([k, j]) => k + '=' + (j || '')).sort().join('|') : '';
+  const held = useMemo(() => (jobs ? jobs.flows.held : new Map()), [heldSig]);
+  const A = useMemo(() => (!A0 || !held.size ? A0 : { ...A0, files: A0.files.map((f) => (held.has(f.key) ? { ...f, status: f.status === 'ignored' ? f.status : 'new', busy: true, saved: f.status !== 'new' } : f)) }), [A0, held]);
   useLayoutEffect(() => { if (A && !openL) { const [l, r] = defaultOpen(A, T); setOpenL(loadSet('oL1') || l); setOpenR(loadSet('oR1') || r); } }, [A]);
   useEffect(() => { if (openL) lput('oL1', JSON.stringify([...openL])); }, [openL]);
   useEffect(() => { if (openR) lput('oR1', JSON.stringify([...openR])); }, [openR]);
@@ -93,7 +87,7 @@ export function FilesPage() {
 
   const onReveal = useEvent((rels) => { const ids = new Set(rels.flatMap(ancestors)); if (ids.size) setOpenR((s) => with_(s, ids, true)); });
   const o = useOrganize({ T, reveal: onReveal, reload: load, active: organizing });
-  const cur = useRef({}); cur.current = { A, T, lm, nodesR, hide, lock, sel: sel.current, later, openTo, reveal, setOpenL, setOpenR, picked, setPicked, focusRel, planSel: organizing ? (rels) => o.make(rels) : null };
+  const cur = useRef({}); cur.current = { A, T, lm, nodesR, held, hide, lock, sel: sel.current, later, openTo, reveal, setOpenL, setOpenR, picked, setPicked, focusRel, planSel: organizing ? (rels) => o.make(rels) : null };
   const act = useMemo(() => makeActions(cur), []);
 
   function openTo(rel, pane = 'r') { const ids = ancestors(rel); if (!ids.length) return; (pane === 'r' ? setOpenR : setOpenL)((s) => (ids.every((i) => s.has(i)) ? s : with_(s, ids, true))); }
@@ -131,7 +125,7 @@ export function FilesPage() {
 
   useEffect(() => {
     F.reload = load;
-    F.onSent = () => { const L = sel.current.l; if (L && L.size()) L.clear(); setPicked((p) => (p.size ? new Set() : p)); };
+    F.onSent = () => { const { l: L, r: R } = sel.current; if (L && L.size()) L.clear(); if (R && R.size()) R.clear(); setPicked((p) => (p.size ? new Set() : p)); };
     let last = 0, t = 0;
     const l = (what) => {
       if (what === 'job') { clearTimeout(t); t = 0; last = Date.now(); load(); }
@@ -175,14 +169,15 @@ export function FilesPage() {
   });
   useEffect(() => { if (!hl.size || !rbody.current) return; const r = rbody.current.querySelector('.frow.hl'); if (r) r.scrollIntoView({ block: 'nearest' }); }, [hl]);
 
-  const flowSig = (jobs ? [...jobs.flows.now].sort().join('|') + '#' + [...jobs.flows.wait].sort().join('|') : '') + '#' + [...landing].sort().join('|');
-  const flows = useMemo(() => { const b = jobs ? jobs.flows : { now: new Set(), wait: new Set() }; return landing.size ? { now: new Set([...b.now, ...landing]), wait: b.wait } : b; }, [flowSig]);
+  const savedSig = A ? A.files.filter((f) => f.saved).map((f) => f.key).sort().join('|') : '';
+  const flowSig = (jobs ? [...jobs.flows.now].sort().join('|') + '#' + [...jobs.flows.wait].sort().join('|') : '') + '#' + savedSig;
+  const flows = useMemo(() => { const b = jobs ? jobs.flows : { now: new Set(), wait: new Set() }; return savedSig ? { now: new Set([...b.now, ...savedSig.split('|')]), wait: b.wait } : b; }, [flowSig]);
 
   const inF = useMemo(() => (A ? inFocus(A, focusRel) : null), [A, focusRel]);
   const files = useMemo(() => (A ? A.files.filter(inF) : []), [A, inF]);
   const c = tally(files);
   let nfiles = 0; if (top) (function w(n) { if (n.type === 'file') { if (n.status !== 'new' && n.status !== 'ignored') nfiles++; } else n.kids.forEach(w); })(top);
-  const newKeys = files.filter((f) => f.status === 'new' && !f.landing).map((f) => f.key);
+  const newKeys = files.filter((f) => f.status === 'new' && !f.busy).map((f) => f.key);
   const count = (k) => (k === 'all' ? files.length : c[k] || 0);
   const onHover = (e) => {
     const r = e.target.closest && e.target.closest('.frow'); if (!r || !host.current.contains(r)) return arrowsApi.hover(null);
@@ -230,7 +225,7 @@ export function FilesPage() {
           <${RightTree} top=${top} open=${openR} q=${rq} hl=${hl} lock=${lock} dest=${dest} focusRel=${focusRel} hide=${hide} toggle=${onToggle} incoming=${onIncoming} focus=${onFocus} treeRef=${rtree} />
         </div>
       </section>
-      <${OrganizePane} o=${o} host=${host} left=${rbody} focusRel=${focusRel} />
+      <${OrganizePane} o=${o} host=${host} left=${rbody} focusRel=${focusRel} sel=${rsel} T=${T} />
       <${Arrows} refs=${{ host, lbody, rbody }} api=${arrowsApi} A=${A} lm=${lm} dest=${dest} picked=${picked} flows=${flows} flowSig=${flowSig} mode=${mode} ver=${ver} />
       <p class="hint">${organizing ? organizeHint(o, focusRel) : 'Arrows show where new files will be saved: dashed is suggested, solid is your choice. Right-click for more.'}${gnote}</p>` : data && data.error ? html`<div class="empty"><b>Could not read your folders</b>${data.error}</div>` : null}
     </div></div>
